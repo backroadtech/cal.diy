@@ -117,3 +117,15 @@ agents/devin-knowledge.json
 
 # pagefind
 _pagefind/
+
+# BRT Scheduler - Additional credential protection
+*.key
+*.p12
+*.pfx
+*.jks
+*.dump
+*.bak
+credentials.json
+service-account*.json
+!.env.example
+!.env.appStore.example
