@@ -1,4 +1,3 @@
-import { platform } from "@todesktop/client-core";
 import type { IncomingMessage } from "node:http";
 import { dir } from "i18next";
 import type { DocumentContext, DocumentProps } from "next/document";
@@ -38,13 +37,7 @@ class MyDocument extends Document<Props> {
     const newLocale = this.props.newLocale || "en";
     const newDir = dir(newLocale);
 
-    const isDesktopApp = (() => {
-      try {
-        return platform.todesktop.isDesktopApp();
-      } catch {
-        return false;
-      }
-    })();
+    const isDesktopApp = false;
 
     return (
       <Html

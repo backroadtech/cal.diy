@@ -3332,7 +3332,6 @@ __metadata:
     "@tailwindcss/postcss": "npm:4.1.15"
     "@tanstack/react-query": "npm:5.17.19"
     "@testing-library/react": "npm:13.3.0"
-    "@todesktop/client-core": "npm:1.20.0"
     "@types/accept-language-parser": "npm:1.5.2"
     "@types/async": "npm:3.2.15"
     "@types/backblaze-b2": "npm:^1"
@@ -15221,59 +15220,6 @@ __metadata:
     npm-to-yarn: "npm:^3.0.0"
     unist-util-visit: "npm:^5.0.0"
   checksum: 10/aa6f4e1ab7e729a8d7e74dbd17867946cd2adaf00a942d9b884a0feec1251169b295735fb46298311cfa1b8bffba076673a07df575365cf2fef821f04d7a3904
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-core@npm:1.20.0":
-  version: 1.20.0
-  resolution: "@todesktop/client-core@npm:1.20.0"
-  dependencies:
-    "@todesktop/client-electron-types": "npm:^28.0.0"
-    "@todesktop/client-electron-updater-types": "npm:^5.2.3"
-    "@todesktop/client-todesktop-runtime-types": "npm:1.5.7-beta.2"
-    "@todesktop/client-util": "npm:^1.4.0"
-    "@types/node": "npm:^18.11.8"
-  checksum: 10/1b2cdb46f749327f63e3730f489baa44285ff02e074db15614acdbfc0d1698fdf7e26ef72af316dbcc1ccad997c5ab7b08038b3766e19bf67d6c730947dbde59
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-electron-types@npm:^28.0.0":
-  version: 28.0.0
-  resolution: "@todesktop/client-electron-types@npm:28.0.0"
-  checksum: 10/52dcb401e8a1806f2db603735b06a12e051e893043d3f32a2bd184bc960205eadb5275cc679631651bdbd020b78b7540f949af2127ebbdbb39f21f945549420a
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-electron-updater-types@npm:^5.2.3":
-  version: 5.3.0
-  resolution: "@todesktop/client-electron-updater-types@npm:5.3.0"
-  checksum: 10/708adf105a71b45cbbd3e5ef92d52c752e802bb118a254f257fd6919b3eac6945fe3d325a263d1037aedd988274a2e0f244c70c914a15cc1ed877b714e0537bd
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-todesktop-runtime-types@npm:1.5.7-beta.2":
-  version: 1.5.7-beta.2
-  resolution: "@todesktop/client-todesktop-runtime-types@npm:1.5.7-beta.2"
-  checksum: 10/2aa38cc53ca45bfced8805f84a342f65fd0decebba8358db847b4b71e58c31f1514a3dd26155ef62b07812a8acc4971524182f167c2710d8f70db3bd2735bc5d
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-todesktop-runtime-types@npm:^1.5.7":
-  version: 1.5.7
-  resolution: "@todesktop/client-todesktop-runtime-types@npm:1.5.7"
-  checksum: 10/6bcbd6cd2957a58e6116acbad1b82f2fa33f189745cd1f585676a6c91dfa11b0f736481ff9b89154a13c1f911ce60bccb977f8718455fcdb76fbae32a178d89a
-  languageName: node
-  linkType: hard
-
-"@todesktop/client-util@npm:^1.4.0":
-  version: 1.4.0
-  resolution: "@todesktop/client-util@npm:1.4.0"
-  dependencies:
-    "@todesktop/client-electron-types": "npm:^28.0.0"
-    "@todesktop/client-electron-updater-types": "npm:^5.2.3"
-    "@todesktop/client-todesktop-runtime-types": "npm:^1.5.7"
-    nanoid: "npm:^4.0.2"
-  checksum: 10/ed4dd97d4c31bf497389715c3cb28b21860b641f64e667d0cd2fdbbe68068b88d1c68e40f30e2a6a9a9dd301a8f89eb390a0408ff0bb4ceb6d7e432ff85f1bb2
   languageName: node
   linkType: hard
 
@@ -31268,21 +31214,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nanoid@npm:3.3.8":
-  version: 3.3.8
-  resolution: "nanoid@npm:3.3.8"
+"nanoid@npm:3.3.18":
+  version: 3.3.18
+  resolution: "nanoid@npm:3.3.18"
   bin:
     nanoid: bin/nanoid.cjs
-  checksum: 10/2d1766606cf0d6f47b6f0fdab91761bb81609b2e3d367027aff45e6ee7006f660fb7e7781f4a34799fe6734f1268eeed2e37a5fdee809ade0c2d4eb11b0f9c40
-  languageName: node
-  linkType: hard
-
-"nanoid@npm:^3.1.23, nanoid@npm:^3.3.11, nanoid@npm:^3.3.6, nanoid@npm:^3.3.8":
-  version: 3.3.11
-  resolution: "nanoid@npm:3.3.11"
-  bin:
-    nanoid: bin/nanoid.cjs
-  checksum: 10/73b5afe5975a307aaa3c95dfe3334c52cdf9ae71518176895229b8d65ab0d1c0417dd081426134eb7571c055720428ea5d57c645138161e7d10df80815527c48
+  checksum: 10/1b3b4fdac831b92b56d1dbe8b1e63a372432faf86ea383134e3b53141ef8108a60b7f84343b5cefecac9550bb74edf8164da93ea07d1c4f757039bc75d8a5d9e
   languageName: node
   linkType: hard
 
@@ -31292,15 +31229,6 @@ __metadata:
   bin:
     nanoid: bin/nanoid.cjs
   checksum: 10/a330adb28dad63eccb0a0c95a2a61353e84b7e067061fff94167803d94be8eef0f7b75cf2da1bece06e8b7afb892abbe52cf0ec33298c817a083eedccd7656e4
-  languageName: node
-  linkType: hard
-
-"nanoid@npm:^4.0.2":
-  version: 4.0.2
-  resolution: "nanoid@npm:4.0.2"
-  bin:
-    nanoid: bin/nanoid.js
-  checksum: 10/8c0c267de44cddcad79c3361d2cbd281694c36bf7ab6a163f36dd8f6e6ee43e9783561302c55fab2986a2fa847e7a6b30fedabd1e117fdb8aecc5ab21555428d
   languageName: node
   linkType: hard
 
