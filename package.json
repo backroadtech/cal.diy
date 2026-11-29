@@ -119,6 +119,11 @@
     "vitest-mock-extended": "3.1.0"
   },
   "resolutions": {
+    "socket.io@4.7.4": "4.8.4",
+    "socket.io-client@4.7.5": "4.8.4",
+    "engine.io@~6.6.0": "6.6.12",
+    "engine.io-client@~6.6.1": "6.6.8",
+    "ws@~8.21.0": "8.21.0",
     "ws@^7": "7.5.11",
     "ws@^7.3.1": "7.5.11",
     "ws@^7.5.5": "7.5.11",
@@ -215,7 +220,7 @@
     "minimatch@10.0.3": "10.2.4",
     "multer": "2.5.0",
     "flatted": "3.4.2",
-    "socket.io-parser": "4.2.6",
+    "socket.io-parser": "4.2.7",
     "vite": "6.4.2",
     "defu": "6.1.5",
     "immutable": "3.8.4",
