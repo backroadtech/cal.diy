@@ -2,7 +2,7 @@ import type { AxiosError, AxiosRequestConfig } from "axios";
  
 import { debounce } from "lodash";
 import { useEffect, useState } from "react";
-import usePrevious from "react-use/lib/usePrevious";
+import usePrevious from "./usePrevious";
 
 import type { ApiResponse } from "@calcom/platform-types";
 

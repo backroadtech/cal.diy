@@ -1,6 +1,6 @@
 import type { AxiosError } from "axios";
 import { useState, useEffect } from "react";
-import { usePrevious } from "react-use";
+import usePrevious from "./usePrevious";
 
 import { SUCCESS_STATUS } from "@calcom/platform-constants";
 import type { ApiResponse } from "@calcom/platform-types";
