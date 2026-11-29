@@ -34,3 +34,25 @@ Thumbs.db
 
 # Examples and docs
 docs
+
+# BRT Scheduler - Sensitive file exclusions
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+*.jks
+**/*.jks
+*.dump
+**/*.dump
+*.bak
+**/*.bak
+**/credentials.json
+**/service-account*.json
