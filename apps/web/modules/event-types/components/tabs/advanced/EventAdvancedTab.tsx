@@ -411,7 +411,6 @@ export const EventAdvancedTab = ({
   showBookerLayoutSelector,
   customClassNames,
   verifiedEmails,
-  orgId,
   localeOptions,
 }: EventAdvancedTabProps) => {
   const isPlatform = useIsPlatform();
@@ -773,25 +772,6 @@ export const EventAdvancedTab = ({
           />
         )}
       />
-      {!isPlatform && (
-        <Controller
-          name="autoTranslateDescriptionEnabled"
-          render={({ field: { value, onChange } }) => (
-            <SettingsToggle
-              labelClassName="text-sm"
-              title={t("translate_description_button")}
-              checked={value}
-              onCheckedChange={(e) => onChange(e)}
-              disabled={!orgId}
-              tooltip={!orgId ? t("orgs_upgrade_to_enable_feature") : undefined}
-              data-testid="ai_translation_toggle"
-              toggleSwitchAtTheEnd={true}
-              switchContainerClassName="border-subtle rounded-lg border py-6 px-4 sm:px-6"
-              description={t("translate_description_button_description")}
-            />
-          )}
-        />
-      )}
       {!isPlatform && (
         <Controller
           name="interfaceLanguage"

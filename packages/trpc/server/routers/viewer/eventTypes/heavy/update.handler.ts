@@ -6,14 +6,13 @@ import { HashedLinkRepository } from "@calcom/features/hashedLink/lib/repository
 import { HashedLinkService } from "@calcom/features/hashedLink/lib/service/HashedLinkService";
 import { MembershipRepository } from "@calcom/features/membership/repositories/MembershipRepository";
 import { ScheduleRepository } from "@calcom/features/schedules/repositories/ScheduleRepository";
-import tasker from "@calcom/features/tasker";
 import { getTranslation } from "@calcom/i18n/server";
 import { validateIntervalLimitOrder } from "@calcom/lib/intervalLimits/validateIntervalLimitOrder";
 import logger from "@calcom/lib/logger";
 import { validateBookerLayouts } from "@calcom/lib/validateBookerLayouts";
 import type { PrismaClient } from "@calcom/prisma";
 import { Prisma } from "@calcom/prisma/client";
-import { EventTypeAutoTranslatedField, RRTimestampBasis, SchedulingType } from "@calcom/prisma/enums";
+import { RRTimestampBasis, SchedulingType } from "@calcom/prisma/enums";
 import { eventTypeLocations } from "@calcom/prisma/zod-utils";
 import { TRPCError } from "@trpc/server";
 import type { GetServerSidePropsContext, NextApiResponse } from "next";
@@ -215,7 +214,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     ...(autoTranslateInstantMeetingTitleEnabled !== undefined && { autoTranslateInstantMeetingTitleEnabled }),
     // Only set if explicitly provided to avoid overwriting existing value with false
     ...(autoTranslateDescriptionEnabled !== undefined && {
-      autoTranslateDescriptionEnabled: Boolean(ctx.user.organizationId && autoTranslateDescriptionEnabled),
+      autoTranslateDescriptionEnabled: false,
     }),
     description: newDescription,
     title: newTitle,
@@ -665,26 +664,7 @@ export const updateHandler = async ({ ctx, input }: UpdateOptions) => {
     await CalVideoSettingsRepository.deleteCalVideoSettings(id);
   }
 
-  // Logic for updating `fieldTranslations`
-  // user has no translations OR user is changing the field
-  const hasNoDescriptionTranslations =
-    eventType.fieldTranslations.filter((trans) => trans.field === EventTypeAutoTranslatedField.DESCRIPTION)
-      .length === 0;
-  const description = newDescription ?? (hasNoDescriptionTranslations ? eventType.description : undefined);
-  const hasNoTitleTranslations =
-    eventType.fieldTranslations.filter((trans) => trans.field === EventTypeAutoTranslatedField.TITLE)
-      .length === 0;
-  const title = newTitle ?? (hasNoTitleTranslations ? eventType.title : undefined);
-
-  if (ctx.user.organizationId && autoTranslateDescriptionEnabled && (title || description)) {
-    await tasker.create("translateEventTypeData", {
-      eventTypeId: id,
-      description,
-      title,
-      userLocale: ctx.user.locale,
-      userId: ctx.user.id,
-    });
-  }
+  // BRT Scheduler: External automatic translation disabled.
 
   const updatedEventTypeSelect = {
     slug: true,
