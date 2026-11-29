@@ -1,4 +1,4 @@
-import { faker } from "@faker-js/faker";
+import { fixtureData } from "./fixtureData";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -41,7 +41,7 @@ describe("getLocation", () => {
   it("should return a real-world location from event", () => {
     const calEvent = buildCalendarEvent({
       videoCallData: undefined,
-      location: faker.address.streetAddress(true),
+      location: fixtureData.streetAddress(),
     });
 
     expect(getLocation(calEvent)).toEqual(calEvent.location);

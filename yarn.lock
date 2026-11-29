@@ -1671,7 +1671,6 @@ __metadata:
     "@calcom/i18n": "workspace:*"
     "@calcom/tsconfig": "workspace:*"
     "@calcom/types": "workspace:*"
-    "@faker-js/faker": "npm:7.6.0"
     "@formbricks/api": "npm:3.0.0"
     "@formbricks/js": "npm:4.3.0"
     "@sendgrid/client": "npm:7.7.0"
@@ -3630,13 +3629,6 @@ __metadata:
     http-cookie-agent: "npm:^5.0.4"
     tough-cookie: "npm:^4.1.3"
   checksum: 10/50f7d9ff24bd4038db2c659d0f64cd066322667a4091f3e2d413f468b5ff844230b4b810c4b999a76856a10d3f4bb86562844ba5dc101ca81a54058104422c91
-  languageName: node
-  linkType: hard
-
-"@faker-js/faker@npm:7.6.0":
-  version: 7.6.0
-  resolution: "@faker-js/faker@npm:7.6.0"
-  checksum: 10/9236ee7a7ab32fcd99fa8cbc046b65b0af4fe714b12e33a39d3e058bef77e53bb0f42fe3331ed578a6db581b22c31f12ed2ba587a4bdb58a9ba0bb5b19f99bc4
   languageName: node
   linkType: hard
 

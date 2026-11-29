@@ -3,28 +3,28 @@ import { WebhookVersion } from "@calcom/features/webhooks/lib/interface/IWebhook
 import type { Booking, BookingReference, EventType, Prisma, Webhook } from "@calcom/prisma/client";
 import { BookingStatus, CreationSource } from "@calcom/prisma/enums";
 import type { CalendarEvent, Person, VideoCallData } from "@calcom/types/Calendar";
-import { faker } from "@faker-js/faker";
+import { fixtureData } from "./fixtureData";
 import type { TFunction } from "i18next";
 
 export const buildVideoCallData = (callData?: Partial<VideoCallData>): VideoCallData => {
   return {
-    type: faker.helpers.arrayElement(["zoom_video", "stream_video"]),
-    id: faker.datatype.uuid(),
-    password: faker.internet.password(),
-    url: faker.internet.url(),
+    type: fixtureData.arrayElement(["zoom_video", "stream_video"]),
+    id: fixtureData.uuid(),
+    password: fixtureData.password(),
+    url: fixtureData.url(),
     ...callData,
   };
 };
 
 export const buildPerson = (person?: Partial<Person>): Person => {
   return {
-    name: faker.name.firstName(),
-    email: faker.internet.email(),
-    timeZone: faker.address.timeZone(),
-    username: faker.internet.userName(),
-    id: faker.datatype.number(),
+    name: fixtureData.name(),
+    email: fixtureData.email(),
+    timeZone: fixtureData.timeZone(),
+    username: fixtureData.username(),
+    id: fixtureData.number(),
     language: {
-      locale: faker.random.locale(),
+      locale: fixtureData.locale(),
       translate: ((key: string) => key) as TFunction,
     },
     ...person,
@@ -34,19 +34,19 @@ export const buildPerson = (person?: Partial<Person>): Person => {
 export const buildBooking = (
   booking?: Partial<Booking> & { references?: Partial<BookingReference>[] }
 ): Booking & { references?: Partial<BookingReference>[]; attendees?: [] } => {
-  const uid = faker.datatype.uuid();
+  const uid = fixtureData.uuid();
   return {
-    id: faker.datatype.number(),
+    id: fixtureData.number(),
     uid,
     userId: null,
     eventTypeId: null,
     idempotencyKey: null,
     userPrimaryEmail: null,
-    title: faker.lorem.sentence(),
-    description: faker.lorem.paragraph(),
+    title: fixtureData.sentence(),
+    description: fixtureData.paragraph(),
     customInputs: null,
-    startTime: faker.date.future(),
-    endTime: faker.date.future(),
+    startTime: fixtureData.futureDate(),
+    endTime: fixtureData.futureDate(),
     location: null,
     createdAt: new Date(),
     updatedAt: null,
@@ -83,10 +83,10 @@ export const buildBooking = (
 
 export const buildEventType = (eventType?: Partial<EventType>): EventType => {
   return {
-    id: faker.datatype.number(),
-    title: faker.lorem.sentence(),
-    slug: faker.lorem.slug(),
-    description: faker.lorem.paragraph(),
+    id: fixtureData.number(),
+    title: fixtureData.sentence(),
+    slug: fixtureData.slug(),
+    description: fixtureData.paragraph(),
     interfaceLanguage: null,
     position: 1,
     isInstantEvent: false,
@@ -102,7 +102,7 @@ export const buildEventType = (eventType?: Partial<EventType>): EventType => {
     requiresBookerEmailVerification: false,
     canSendCalVideoTranscriptionEmails: true,
     useEventTypeDestinationCalendarEmail: false,
-    eventName: faker.lorem.words(),
+    eventName: fixtureData.words(),
     timeZone: null,
     periodType: "UNLIMITED",
     periodStartDate: null,
@@ -174,14 +174,14 @@ export const buildEventType = (eventType?: Partial<EventType>): EventType => {
 
 export const buildWebhook = (webhook?: Partial<Webhook>): Webhook => {
   return {
-    id: faker.datatype.uuid(),
-    eventTypeId: faker.datatype.number(),
+    id: fixtureData.uuid(),
+    eventTypeId: fixtureData.number(),
     subscriberUrl: "http://mockedURL.com",
     payloadTemplate: null,
-    createdAt: faker.datatype.datetime(),
+    createdAt: fixtureData.dateTime(),
     appId: null,
     userId: null,
-    secret: faker.lorem.slug(),
+    secret: fixtureData.slug(),
     active: true,
     eventTriggers: [],
     teamId: null,
@@ -224,19 +224,19 @@ export const buildCalendarEvent = (
   event?: Partial<CalendarEvent>,
   omitVideoCallData?: boolean
 ): CalendarEvent => {
-  const uid = faker.datatype.uuid();
+  const uid = fixtureData.uuid();
   return {
     uid,
     iCalUID: getICalUID({ uid }),
-    type: faker.helpers.arrayElement(["event", "meeting"]),
-    title: faker.lorem.sentence(),
-    startTime: faker.date.future().toISOString(),
-    endTime: faker.date.future().toISOString(),
-    location: faker.address.city(),
-    description: faker.lorem.paragraph(),
+    type: fixtureData.arrayElement(["event", "meeting"]),
+    title: fixtureData.sentence(),
+    startTime: fixtureData.futureDate().toISOString(),
+    endTime: fixtureData.futureDate().toISOString(),
+    location: fixtureData.city(),
+    description: fixtureData.paragraph(),
     attendees: [],
     customInputs: {},
-    additionalNotes: faker.lorem.paragraph(),
+    additionalNotes: fixtureData.paragraph(),
     organizer: buildPerson(),
     ...(!omitVideoCallData && { videoCallData: buildVideoCallData() }),
     ...event,
@@ -296,10 +296,10 @@ export const buildUser = <T extends Partial<UserPayload>>(
   return {
     locked: false,
     smsLockState: "UNLOCKED",
-    name: faker.name.firstName(),
-    email: faker.internet.email(),
-    timeZone: faker.address.timeZone(),
-    username: faker.internet.userName(),
+    name: fixtureData.name(),
+    email: fixtureData.email(),
+    timeZone: fixtureData.timeZone(),
+    username: fixtureData.username(),
     id: 0,
     allowDynamicBooking: true,
     availability: [],
