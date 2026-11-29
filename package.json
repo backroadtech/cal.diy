@@ -119,6 +119,11 @@
     "vitest-mock-extended": "3.1.0"
   },
   "resolutions": {
+    "browserslist@^4.0.0": "4.28.7",
+    "browserslist@^4.23.0": "4.28.7",
+    "browserslist@^4.24.0": "4.28.7",
+    "browserslist@^4.27.0": "4.28.7",
+    "browserslist@^4.28.1": "4.28.7",
     "postcss@8.4.31": "8.5.23",
     "postcss@8.5.6": "8.5.23",
     "postcss@^8.3.11": "8.5.23",
