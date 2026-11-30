@@ -1,16 +1,13 @@
 import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
 import type { SendVerificationRequestParams } from "next-auth/providers/email";
-import type { TransportOptions } from "nodemailer";
 import nodemailer from "nodemailer";
 import path from "node:path";
 
 import { APP_NAME, WEBAPP_URL } from "@calcom/lib/constants";
 import { serverConfig } from "@calcom/lib/serverConfig";
 
-const transporter = nodemailer.createTransport<TransportOptions>({
-  ...(serverConfig.transport as TransportOptions),
-} as TransportOptions);
+const transporter = nodemailer.createTransport(serverConfig.transport);
 
 const sendVerificationRequest = async ({
   identifier,
@@ -26,9 +23,13 @@ const sendVerificationRequest = async ({
     encoding: "utf8",
   });
   const emailTemplate = Handlebars.compile(emailFile);
-  // async transporter
-  transporter.sendMail({
-    from: `${process.env.EMAIL_FROM}` || APP_NAME,
+  const from = serverConfig.from;
+  if (!from?.trim()) {
+    throw new Error("EMAIL_FROM must be configured");
+  }
+
+  const result = await transporter.sendMail({
+    from,
     to: identifier,
     subject: `Your sign-in link for ${APP_NAME}`,
     html: emailTemplate({
@@ -37,6 +38,27 @@ const sendVerificationRequest = async ({
       email: identifier,
     }),
   });
+
+  const config = serverConfig.transport;
+  const isSendmail = "sendmail" in config && config.sendmail === true;
+
+  if (isSendmail) {
+    if (
+      !result.messageId ||
+      result.response !== "Messages queued for delivery"
+    ) {
+      throw new Error("Verification email was not queued");
+    }
+  } else {
+    if (
+      !Array.isArray(result.accepted) ||
+      result.accepted.length !== 1 ||
+      (result.rejected?.length ?? 0) > 0 ||
+      (result.pending?.length ?? 0) > 0
+    ) {
+      throw new Error("Verification email recipient was not accepted");
+    }
+  }
 };
 
 export default sendVerificationRequest;

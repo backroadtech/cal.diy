@@ -1,14 +1,14 @@
-import type SendmailTransport from "nodemailer/lib/sendmail-transport";
-import type SMTPConnection from "nodemailer/lib/smtp-connection";
-
-import { isENVDev } from "@calcom/lib/env";
+import type { SendmailTransportOptions, SMTPTransportOptions } from "nodemailer";
 
 import { getAdditionalEmailHeaders } from "./getAdditionalEmailHeaders";
 
-function detectTransport(): SendmailTransport.Options | SMTPConnection.Options | string {
+function detectTransport(): SendmailTransportOptions | SMTPTransportOptions {
   if (process.env.RESEND_API_KEY) {
     const transport = {
       host: "smtp.resend.com",
+      tls: {
+        rejectUnauthorized: true,
+      },
       secure: true,
       port: 465,
       auth: {
@@ -21,11 +21,46 @@ function detectTransport(): SendmailTransport.Options | SMTPConnection.Options |
   }
 
   if (process.env.EMAIL_SERVER) {
-    return process.env.EMAIL_SERVER;
+    const url = new URL(process.env.EMAIL_SERVER);
+    if (
+      !["smtp:", "smtps:"].includes(url.protocol) ||
+      !url.hostname ||
+      url.search ||
+      url.hash ||
+      (url.pathname && url.pathname !== "/")
+    ) {
+      throw new Error("Invalid EMAIL_SERVER configuration");
+    }
+
+    const secure = url.protocol === "smtps:";
+    const port = Number(url.port || (secure ? "465" : "587"));
+
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("Invalid EMAIL_SERVER port");
+    }
+
+    return {
+      host: url.hostname.replace(/^\[|\]$/g, ""),
+      port,
+      secure,
+      requireTLS: !secure,
+      auth: url.username || url.password
+        ? {
+            user: decodeURIComponent(url.username),
+            pass: decodeURIComponent(url.password),
+          }
+        : undefined,
+      tls: {
+        rejectUnauthorized: true,
+      },
+    };
   }
 
   if (process.env.EMAIL_SERVER_HOST) {
-    const port = parseInt(process.env.EMAIL_SERVER_PORT || "");
+    const port = Number(process.env.EMAIL_SERVER_PORT || "587");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("Invalid EMAIL_SERVER_PORT");
+    }
     const auth =
       process.env.EMAIL_SERVER_USER && process.env.EMAIL_SERVER_PASSWORD
         ? {
@@ -39,8 +74,9 @@ function detectTransport(): SendmailTransport.Options | SMTPConnection.Options |
       port,
       auth,
       secure: port === 465,
+      requireTLS: port !== 465,
       tls: {
-        rejectUnauthorized: !isENVDev,
+        rejectUnauthorized: true,
       },
     };
 
@@ -55,7 +91,11 @@ function detectTransport(): SendmailTransport.Options | SMTPConnection.Options |
 }
 
 export const serverConfig = {
-  transport: detectTransport(),
+  transport: {
+    ...detectTransport(),
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  },
   from: process.env.EMAIL_FROM,
   headers: getAdditionalEmailHeaders()[process.env.EMAIL_SERVER_HOST || ""] || undefined,
 };
