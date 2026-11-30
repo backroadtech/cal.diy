@@ -1,3 +1,19 @@
+import { Post } from "@nestjs/common";
+
+import {
+  BookingCreationError,
+  createBookingInTransaction,
+} from "./booking-creation.service";
+
+import {
+  ReassignmentError,
+  reassignBookingInTransaction,
+} from "./booking-reassignment.service";
+
+import {
+  AvailabilityError,
+  evaluateAvailability,
+} from "./availability.repository";
 import {
   BadRequestException,
   Body,
@@ -79,7 +95,10 @@ export class BookingHQController {
     } catch (error) {
       if (
         error instanceof AccountAccessError ||
-        error instanceof DistributionMutationError
+        error instanceof DistributionMutationError ||
+        error instanceof BookingCreationError ||
+        error instanceof ReassignmentError ||
+        error instanceof AvailabilityError
       ) {
         throw new HttpException(error.message, error.status);
       }
@@ -383,6 +402,289 @@ export class BookingHQController {
         isolationLevel: "ReadCommitted",
         maxWait: 5000,
         timeout: 15000,
+      })
+    );
+  }
+
+  private exactBody(
+    body: unknown,
+    fields: string[]
+  ): Record<string, unknown> {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new BadRequestException("Invalid request");
+    }
+
+    const payload = body as Record<string, unknown>;
+    const keys = Object.keys(payload);
+
+    if (
+      keys.length !== fields.length ||
+      keys.some(key => !fields.includes(key))
+    ) {
+      throw new BadRequestException("Invalid request fields");
+    }
+
+    return payload;
+  }
+
+  private requestKey(request: BookingHQRequest): string {
+    const key = request.get("Idempotency-Key") ?? "";
+
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(key)) {
+      throw new BadRequestException("Invalid idempotency key");
+    }
+
+    return key;
+  }
+
+  @Get("businesses/:id/bookings")
+  @Header("Cache-Control", "no-store")
+  async listBookings(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const member = await access.requireMembership(
+          userId, teamId
+        );
+
+        const manager =
+          member.role === "OWNER" || member.role === "ADMIN";
+
+        const rows = await tx.$queryRaw`
+          SELECT
+            b.uid,
+            b.title,
+            b."eventTypeId",
+            b."userId" AS "hostUserId",
+            b.status::text AS status,
+            b."iCalSequence" + 1 AS version,
+            (EXTRACT(EPOCH FROM b."startTime") * 1000)
+              ::double precision AS start,
+            (EXTRACT(EPOCH FROM b."endTime") * 1000)
+              ::double precision AS "end"
+          FROM "Booking" b
+          JOIN "BookingHQEventPolicy" p
+            ON p."eventTypeId" = b."eventTypeId"
+          WHERE p."teamId" = ${teamId}
+            AND b."idempotencyKey" LIKE 'bookinghq:%'
+            AND b.metadata->>'bookingHQRequestHash' IS NOT NULL
+            AND (${manager} OR b."userId" = ${userId})
+          ORDER BY b."startTime", b.id
+          LIMIT 200
+        `;
+
+        return { status: "success", data: rows };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Post("businesses/:id/event-types/:eventTypeId/availability")
+  @Header("Cache-Control", "no-store")
+  async availability(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("eventTypeId") rawEventTypeId: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+    const eventTypeId = this.businessId(rawEventTypeId);
+
+    const payload = this.exactBody(body, ["start"]);
+
+    if (
+      typeof payload.start !== "number" ||
+      !Number.isSafeInteger(payload.start)
+    ) {
+      throw new BadRequestException("Invalid appointment time");
+    }
+
+    const start = payload.start;
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        await access.requirePermission(
+          userId, teamId, "manage_distribution"
+        );
+
+        const result = await evaluateAvailability(
+          tx, teamId, eventTypeId, start, Date.now()
+        );
+
+        // Do not disclose internal host-selection evidence.
+        return {
+          status: "success",
+          data: {
+            available: result.hostUserId !== null,
+            start: result.start,
+            end: result.end,
+            policyVersion: result.policyVersion,
+          },
+        };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Post("businesses/:id/event-types/:eventTypeId/bookings")
+  @Header("Cache-Control", "no-store")
+  async createDevelopmentBooking(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("eventTypeId") rawEventTypeId: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+    const eventTypeId = this.businessId(rawEventTypeId);
+
+    const payload = this.exactBody(body, [
+      "start", "name", "email", "timeZone",
+    ]);
+
+    if (
+      typeof payload.start !== "number" ||
+      typeof payload.name !== "string" ||
+      typeof payload.email !== "string" ||
+      typeof payload.timeZone !== "string"
+    ) {
+      throw new BadRequestException("Invalid booking request");
+    }
+
+    const input = {
+      teamId,
+      eventTypeId,
+      start: payload.start,
+      name: payload.name,
+      email: payload.email,
+      timeZone: payload.timeZone,
+      requestKey: this.requestKey(request),
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '5s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '10s'
+        `;
+
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        await access.requirePermission(
+          userId, teamId, "manage_distribution"
+        );
+
+        // Match the lifecycle lock order used by the services.
+        await tx.$queryRaw`
+          SELECT 1 AS locked
+          FROM pg_advisory_xact_lock(856, 1)
+        `;
+
+        await tx.$queryRaw`
+          SELECT "teamId"
+          FROM "BookingHQAccount"
+          WHERE "teamId" = ${teamId}
+          FOR UPDATE
+        `;
+
+        await tx.$queryRaw`
+          SELECT n.id
+          FROM "Membership" n
+          JOIN "BookingHQMembership" m
+            ON m."teamId" = n."teamId"
+            AND m."userId" = n."userId"
+          JOIN users u ON u.id = n."userId"
+          WHERE n."teamId" = ${teamId}
+            AND n."userId" = ${userId}
+          FOR UPDATE OF n, m, u
+        `;
+
+        await access.requirePermission(
+          userId, teamId, "manage_distribution"
+        );
+
+        const result = await createBookingInTransaction(
+          tx, input, Date.now()
+        );
+
+        return {
+          status: "success",
+          data: result,
+        };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 5000,
+        timeout: 20000,
+      })
+    );
+  }
+
+  @Post("businesses/:id/bookings/:uid/reassign")
+  @Header("Cache-Control", "no-store")
+  async reassignDevelopmentBooking(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("uid") uid: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    const payload = this.exactBody(body, [
+      "toUserId", "reason", "expectedVersion",
+    ]);
+
+    if (
+      typeof payload.toUserId !== "number" ||
+      typeof payload.reason !== "string" ||
+      typeof payload.expectedVersion !== "number"
+    ) {
+      throw new BadRequestException("Invalid reassignment request");
+    }
+
+    const input = {
+      toUserId: payload.toUserId,
+      reason: payload.reason,
+      expectedVersion: payload.expectedVersion,
+      idempotencyKey: this.requestKey(request),
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '5s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '10s'
+        `;
+
+        const data = await reassignBookingInTransaction(
+          tx, userId, teamId, uid, input, Date.now()
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 5000,
+        timeout: 20000,
       })
     );
   }
