@@ -1,35 +1,67 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 
-function checkCommandExists(command: string): boolean {
+function isDockerAvailable(): boolean {
   try {
-    execSync(`${command} --version`, { stdio: "ignore" });
+    execFileSync("docker", ["--version"], {
+      stdio: "ignore",
+      shell: false,
+      timeout: 10000,
+    });
     return true;
-  } catch (e) {
+  } catch {
+    return false;
+  }
+}
+
+function isComposeAvailable(): boolean {
+  try {
+    execFileSync("docker", ["compose", "version"], {
+      stdio: "ignore",
+      shell: false,
+      timeout: 10000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isLegacyComposeAvailable(): boolean {
+  try {
+    execFileSync("docker-compose", ["--version"], {
+      stdio: "ignore",
+      shell: false,
+      timeout: 10000,
+    });
+    return true;
+  } catch {
     return false;
   }
 }
 
 try {
-  // Check if docker is installed
-  if (!checkCommandExists("docker")) {
-    throw new Error("Docker is not installed");
+  if (!isDockerAvailable()) {
+    throw new Error("Docker is unavailable");
   }
 
-  // Try docker compose first (new syntax)
-  try {
-    execSync("docker compose version", { stdio: "ignore" });
+  if (isComposeAvailable()) {
     console.log("Starting containers with docker compose...");
-    execSync("docker compose up -d", { stdio: "inherit" });
-  } catch (e) {
-    // Fall back to docker-compose if the above fails
-    if (checkCommandExists("docker-compose")) {
-      console.log("Starting containers with docker-compose...");
-      execSync("docker-compose up -d", { stdio: "inherit" });
-    } else {
-      throw new Error("Neither 'docker compose' nor 'docker-compose' command is available");
-    }
+    execFileSync("docker", ["compose", "up", "-d"], {
+      stdio: "inherit",
+      shell: false,
+    });
+  } else if (isLegacyComposeAvailable()) {
+    console.log("Starting containers with docker-compose...");
+    execFileSync("docker-compose", ["up", "-d"], {
+      stdio: "inherit",
+      shell: false,
+    });
+  } else {
+    throw new Error("Neither Docker Compose implementation is available");
   }
 } catch (error) {
-  console.error(`Error: ${error instanceof Error ? error.message : "Unknown error occurred"}`);
+  console.error(
+    `Error: ${error instanceof Error ? error.message : "Unknown error occurred"}`
+  );
   process.exit(1);
 }
