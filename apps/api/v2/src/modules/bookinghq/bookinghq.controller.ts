@@ -1,4 +1,16 @@
 import {
+  BadRequestException,
+  Body,
+  Put,
+} from "@nestjs/common";
+
+import {
+  DistributionMutationError,
+  updateDistributionInTransaction,
+  type DistributionUpdate,
+} from "./distribution-mutation.service";
+
+import {
   Controller,
   Get,
   Header,
@@ -65,7 +77,10 @@ export class BookingHQController {
     try {
       return await operation();
     } catch (error) {
-      if (error instanceof AccountAccessError) {
+      if (
+        error instanceof AccountAccessError ||
+        error instanceof DistributionMutationError
+      ) {
         throw new HttpException(error.message, error.status);
       }
 
@@ -269,6 +284,106 @@ export class BookingHQController {
 
         return { status: "success", data: rows };
       }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Put("businesses/:id/event-types/:eventTypeId/distribution")
+  @Header("Cache-Control", "no-store")
+  async updateDistribution(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("eventTypeId") rawEventTypeId: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+    const eventTypeId = this.businessId(rawEventTypeId);
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      throw new BadRequestException("Invalid distribution input");
+    }
+
+    const payload = body as Record<string, unknown>;
+
+    const allowedFields = new Set([
+      "mode",
+      "userIds",
+      "expectedVersion",
+    ]);
+
+    const keys = Object.keys(payload);
+
+    if (
+      keys.length !== 3 ||
+      keys.some(key => !allowedFields.has(key)) ||
+      typeof payload.mode !== "string" ||
+      !Array.isArray(payload.userIds) ||
+      typeof payload.expectedVersion !== "number"
+    ) {
+      throw new BadRequestException("Invalid distribution input");
+    }
+
+    const idempotencyKey =
+      request.get("Idempotency-Key") ?? "";
+
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)) {
+      throw new BadRequestException(
+        "A valid Idempotency-Key header is required"
+      );
+    }
+
+    const input: DistributionUpdate = {
+      mode: payload.mode as DistributionUpdate["mode"],
+      userIds: payload.userIds as number[],
+      expectedVersion: payload.expectedVersion,
+      idempotencyKey,
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '5s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '10s'
+        `;
+
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        // Reject unauthorized callers before acquiring
+        // the account-level mutation lock.
+        await access.requirePermission(
+          userId,
+          teamId,
+          "manage_distribution"
+        );
+
+        // The mutation service independently rechecks
+        // authorization under its transactional locks.
+        const data = await updateDistributionInTransaction(
+          tx,
+          userId,
+          teamId,
+          eventTypeId,
+          input
+        );
+
+        return {
+          status: "success",
+          data,
+        };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 5000,
+        timeout: 15000,
+      })
     );
   }
 }
