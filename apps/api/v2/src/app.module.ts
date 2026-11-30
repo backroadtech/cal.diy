@@ -1,3 +1,4 @@
+import { BookingHQModule } from "@/modules/bookinghq/bookinghq.module";
 import { ThrottlerStorageRedisService } from "@nest-lab/throttler-storage-redis";
 import { BullModule } from "@nestjs/bull";
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from "@nestjs/common";
@@ -57,6 +58,7 @@ import { VercelWebhookController } from "@/vercel-webhook.controller";
     }),
     PrismaModule,
     EndpointsModule,
+    BookingHQModule,
     AuthModule,
     JwtModule,
   ],

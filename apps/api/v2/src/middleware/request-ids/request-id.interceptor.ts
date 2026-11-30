@@ -39,7 +39,7 @@ export class ResponseInterceptor implements NestInterceptor {
           url,
           statusCode,
           responseTime,
-          responseBody: jsonBodyString,
+          responseBody: /\/bookinghq\/v1(?:\/|$)/.test(request.originalUrl.split("?")[0]) ? "[REDACTED]" : jsonBodyString,
           timestamp: new Date().toISOString(),
           ...userContext,
         });

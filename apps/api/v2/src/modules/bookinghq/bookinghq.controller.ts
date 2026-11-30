@@ -1,0 +1,274 @@
+import {
+  Controller,
+  Get,
+  Header,
+  HttpException,
+  NotFoundException,
+  Param,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+  VERSION_NEUTRAL,
+} from "@nestjs/common";
+
+import { PrismaWriteService } from "@/modules/prisma/prisma-write.service";
+
+import {
+  AccountAccessError,
+  AccountAccessService,
+} from "./account-access.service";
+
+import {
+  PrismaAccountAccessRepository,
+} from "./account-access.repository";
+
+import {
+  BookingHQAuthGuard,
+  type BookingHQRequest,
+} from "./bookinghq-auth.guard";
+
+@Controller({
+  path: "api/bookinghq/v1",
+  version: VERSION_NEUTRAL,
+})
+@UseGuards(BookingHQAuthGuard)
+export class BookingHQController {
+  constructor(private readonly database: PrismaWriteService) {}
+
+  private identity(request: BookingHQRequest): number {
+    const id = request.bookingHQUserId;
+
+    if (!id || !Number.isSafeInteger(id) || id <= 0) {
+      throw new UnauthorizedException("Authentication required");
+    }
+
+    return id;
+  }
+
+  private businessId(value: string): number {
+    if (!/^[1-9][0-9]*$/.test(value)) {
+      throw new NotFoundException("Account not found");
+    }
+
+    const id = Number(value);
+
+    if (!Number.isSafeInteger(id) || id > 2147483647) {
+      throw new NotFoundException("Account not found");
+    }
+
+    return id;
+  }
+
+  private async protect<T>(
+    operation: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof AccountAccessError) {
+        throw new HttpException(error.message, error.status);
+      }
+
+      throw error;
+    }
+  }
+
+  @Get("me/businesses")
+  @Header("Cache-Control", "no-store")
+  async businesses(@Req() request: BookingHQRequest) {
+    const userId = this.identity(request);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const memberships =
+          await access.listAccessibleAccounts(userId);
+
+        const businesses = [];
+
+        for (const member of memberships) {
+          const rows = await tx.$queryRaw<
+            {
+              id: number;
+              name: string;
+              slug: string | null;
+              mode: string;
+              version: number;
+            }[]
+          >`
+            SELECT
+              t.id, t.name, t.slug,
+              a.mode::text AS mode,
+              a.version
+            FROM "Team" t
+            JOIN "BookingHQAccount" a
+              ON a."teamId" = t.id
+            WHERE t.id = ${member.teamId}
+          `;
+
+          if (rows.length === 1) {
+            businesses.push({
+              ...rows[0],
+              role: member.role,
+            });
+          }
+        }
+
+        return { status: "success", data: businesses };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Get("businesses/:id/access")
+  @Header("Cache-Control", "no-store")
+  async accountAccess(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const member = await access.requireMembership(
+          userId, teamId
+        );
+
+        const manager =
+          member.role === "OWNER" || member.role === "ADMIN";
+
+        return {
+          status: "success",
+          data: {
+            businessId: teamId,
+            userId: member.userId,
+            membershipId: member.id,
+            role: member.role,
+            permissions: {
+              viewTeam: manager,
+              manageAccount: manager,
+              manageDistribution: manager,
+              viewAllBookings: manager,
+              reassignBooking: manager,
+              viewAudit: manager,
+              viewNotifications: manager,
+              editOwnSchedule: true,
+              manageAdministrators: member.role === "OWNER",
+            },
+          },
+        };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Get("businesses/:id/members")
+  @Header("Cache-Control", "no-store")
+  async members(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        await access.requirePermission(
+          userId, teamId, "view_team"
+        );
+
+        const rows = await tx.$queryRaw`
+          SELECT
+            n.id AS "membershipId",
+            n."userId",
+            u.name,
+            n.role::text AS role,
+            n.accepted,
+            m.active,
+            m."excludedFromDistribution",
+            m.version,
+            s."timeZone"
+          FROM "BookingHQMembership" m
+          JOIN "Membership" n
+            ON n."userId" = m."userId"
+            AND n."teamId" = m."teamId"
+          JOIN users u ON u.id = m."userId"
+          LEFT JOIN "BookingHQSchedule" s
+            ON s."userId" = m."userId"
+            AND s."teamId" = m."teamId"
+          WHERE m."teamId" = ${teamId}
+          ORDER BY n.id
+        `;
+
+        return { status: "success", data: rows };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+
+  @Get("businesses/:id/event-types")
+  @Header("Cache-Control", "no-store")
+  async eventTypes(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        await access.requirePermission(
+          userId, teamId, "manage_distribution"
+        );
+
+        const rows = await tx.$queryRaw`
+          SELECT
+            e.id, e.title, e.slug,
+            e.length AS "durationMinutes",
+            e.hidden,
+            e."minimumBookingNotice",
+            e."beforeEventBuffer",
+            e."afterEventBuffer",
+            p.mode::text AS mode,
+            p.version,
+            COALESCE(
+              (
+                SELECT jsonb_agg(
+                  jsonb_build_object(
+                    'userId', r."userId",
+                    'rank', r.rank
+                  )
+                  ORDER BY r.rank
+                )
+                FROM "BookingHQPriority" r
+                WHERE r."eventTypeId" = e.id
+                  AND r."teamId" = p."teamId"
+              ),
+              '[]'::jsonb
+            ) AS priorities
+          FROM "BookingHQEventPolicy" p
+          JOIN "EventType" e
+            ON e.id = p."eventTypeId"
+            AND e."teamId" = p."teamId"
+          WHERE p."teamId" = ${teamId}
+          ORDER BY e.id
+        `;
+
+        return { status: "success", data: rows };
+      }, { isolationLevel: "RepeatableRead" })
+    );
+  }
+}
