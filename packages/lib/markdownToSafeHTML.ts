@@ -23,7 +23,7 @@ export function markdownToSafeHTML(markdown: string | null) {
       /<ol>/g,
       "<ol style='list-style-type: decimal; list-style-position: inside; margin-left: 12px; margin-bottom: 4px'>"
     )
-    .replace(/<a\s+href=/g, "<a target='_blank' class='text-blue-500 hover:text-blue-600' href=")
+    .replace(/<a\s+href=/g, "<a target='_blank' rel='noopener noreferrer' class='text-blue-500 hover:text-blue-600' href=")
     .replace(/<h1[^>]*>/g, "<h1 style='font-size: 25px; font-weight: bold; margin-bottom: 8px'>")
     .replace(/<h2[^>]*>/g, "<h2 style='font-size: 20px; font-weight: bold; margin-bottom: 8px'>");
 
@@ -34,5 +34,51 @@ export function markdownToSafeHTML(markdown: string | null) {
     "<li>$1<ul$2>$3</ul></li>"
   );
 
-  return safeHTMLWithListFormatting;
+  return sanitizeHtml(safeHTMLWithListFormatting, {
+    allowedTags: sanitizeHtml.defaults.allowedTags,
+    allowedAttributes: {
+      a: ["href", "name", "target", "rel", "class"],
+      ul: ["style"],
+      ol: ["style"],
+      h1: ["style"],
+      h2: ["style"],
+    },
+    allowedStyles: {
+      ul: {
+        "list-style-type": [/^disc$/],
+        "list-style-position": [/^inside$/],
+        "margin-left": [/^12px$/],
+        "margin-bottom": [/^4px$/],
+      },
+      ol: {
+        "list-style-type": [/^decimal$/],
+        "list-style-position": [/^inside$/],
+        "margin-left": [/^12px$/],
+        "margin-bottom": [/^4px$/],
+      },
+      h1: {
+        "font-size": [/^25px$/],
+        "font-weight": [/^bold$/],
+        "margin-bottom": [/^8px$/],
+      },
+      h2: {
+        "font-size": [/^20px$/],
+        "font-weight": [/^bold$/],
+        "margin-bottom": [/^8px$/],
+      },
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowProtocolRelative: false,
+    transformTags: {
+      a: (tagName, attribs) => ({
+        tagName,
+        attribs: {
+          ...(attribs.href ? { href: attribs.href } : {}),
+          target: "_blank",
+          rel: "noopener noreferrer",
+          class: "text-blue-500 hover:text-blue-600",
+        },
+      }),
+    },
+  });
 }
