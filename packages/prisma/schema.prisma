@@ -154,6 +154,9 @@ enum CancellationReasonRequirement {
 }
 
 model EventType {
+  bookingHQPolicy BookingHQEventPolicy?
+  @@unique([id, teamId], map: "BookingHQ_EventType_id_teamId_key")
+
   id                Int     @id @default(autoincrement())
   /// @zod.string.min(1)
   title             String
@@ -555,6 +558,8 @@ model Profile {
 }
 
 model Team {
+  bookingHQAccount BookingHQAccount?
+
   id                     Int                     @id @default(autoincrement())
   /// @zod.string.min(1)
   name                   String
@@ -742,6 +747,9 @@ enum MembershipRole {
 }
 
 model Membership {
+  bookingHQMembership BookingHQMembership?
+  bookingHQHostedAccounts BookingHQAccount[] @relation("BookingHQAccountHost")
+
   id              Int               @id @default(autoincrement())
   teamId          Int
   userId          Int
@@ -2848,4 +2856,127 @@ model AttributeSyncFieldMapping {
 
   @@unique([integrationAttributeSyncId, attributeId])
   @@index([integrationAttributeSyncId])
+}
+
+
+// BookingHQ account administration and distribution foundation.
+// Native Team, Membership and EventType records remain authoritative
+// for their existing identities and membership roles.
+
+enum BookingHQAccountMode {
+  SOLO
+  TEAM
+}
+
+enum BookingHQDistributionMode {
+  SOLO
+  FIXED_HOST
+  PRIORITY_CASCADE
+}
+
+enum BookingHQTimeOffScope {
+  PERSONAL
+  BUSINESS
+}
+
+model BookingHQAccount {
+  teamId       Int @id
+  hostUserId   Int
+  mode         BookingHQAccountMode
+  version      Int @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  host Membership @relation("BookingHQAccountHost", fields: [hostUserId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  memberships BookingHQMembership[]
+  eventPolicies BookingHQEventPolicy[]
+}
+
+model BookingHQMembership {
+  userId    Int
+  teamId    Int
+  active    Boolean @default(false)
+  excludedFromDistribution Boolean @default(false)
+  version   Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  membership Membership @relation(fields: [userId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  account BookingHQAccount @relation(fields: [teamId], references: [teamId], onDelete: Restrict)
+
+  schedule BookingHQSchedule?
+  timeOff BookingHQTimeOff[]
+  priorities BookingHQPriority[]
+
+  @@id([userId, teamId])
+  @@index([teamId, active])
+}
+
+model BookingHQSchedule {
+  userId Int
+  teamId Int
+  timeZone String
+  intervals Json
+  minimumNoticeMinutes Int @default(60)
+  bookingWindowDays Int @default(60)
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  member BookingHQMembership @relation(fields: [userId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  @@id([userId, teamId])
+}
+
+model BookingHQTimeOff {
+  id String @id @default(cuid())
+  userId Int
+  teamId Int
+  scope BookingHQTimeOffScope
+  startTime DateTime @db.Timestamptz(3)
+  endTime DateTime @db.Timestamptz(3)
+  note String?
+  createdAt DateTime @default(now())
+
+  member BookingHQMembership @relation(fields: [userId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  @@index([userId, startTime, endTime])
+  @@index([teamId, userId])
+}
+
+model BookingHQEventPolicy {
+  eventTypeId Int @id
+  teamId Int
+  mode BookingHQDistributionMode
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  eventType EventType @relation(fields: [eventTypeId, teamId], references: [id, teamId], onDelete: Restrict)
+
+  account BookingHQAccount @relation(fields: [teamId], references: [teamId], onDelete: Restrict)
+
+  priorities BookingHQPriority[]
+
+  @@unique([eventTypeId, teamId])
+  @@index([teamId])
+}
+
+model BookingHQPriority {
+  eventTypeId Int
+  teamId Int
+  userId Int
+  rank Int
+
+  policy BookingHQEventPolicy @relation(fields: [eventTypeId, teamId], references: [eventTypeId, teamId], onDelete: Restrict)
+
+  member BookingHQMembership @relation(fields: [userId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  @@id([eventTypeId, userId])
+  @@unique([eventTypeId, rank])
+  @@index([userId, teamId])
 }
