@@ -2880,6 +2880,9 @@ enum BookingHQTimeOffScope {
 }
 
 model BookingHQAccount {
+  adminAudits BookingHQAdminAudit[]
+  idempotencyRecords BookingHQIdempotency[]
+
   teamId       Int @id
   hostUserId   Int
   mode         BookingHQAccountMode
@@ -2896,6 +2899,9 @@ model BookingHQAccount {
 }
 
 model BookingHQMembership {
+  authoredAdminAudits BookingHQAdminAudit[]
+  idempotencyRecords BookingHQIdempotency[]
+
   userId    Int
   teamId    Int
   active    Boolean @default(false)
@@ -2979,4 +2985,47 @@ model BookingHQPriority {
   @@id([eventTypeId, userId])
   @@unique([eventTypeId, rank])
   @@index([userId, teamId])
+}
+
+
+// BookingHQ administrative mutation infrastructure.
+
+model BookingHQAdminAudit {
+  id String @id @default(uuid())
+  teamId Int
+  actorUserId Int
+  action String
+  resourceType String
+  resourceId String
+  requestId String
+  beforeState Json
+  afterState Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  account BookingHQAccount @relation(fields: [teamId], references: [teamId], onDelete: Restrict)
+
+  actor BookingHQMembership @relation(fields: [actorUserId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  @@index([teamId, createdAt])
+  @@index([teamId, resourceType, resourceId])
+  @@index([teamId, actorUserId])
+}
+
+model BookingHQIdempotency {
+  teamId Int
+  actorUserId Int
+  operation String
+  keyHash String @db.VarChar(64)
+  requestHash String @db.VarChar(64)
+  response Json
+  statusCode Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  account BookingHQAccount @relation(fields: [teamId], references: [teamId], onDelete: Restrict)
+
+  actor BookingHQMembership @relation(fields: [actorUserId, teamId], references: [userId, teamId], onDelete: Restrict)
+
+  @@id([teamId, actorUserId, operation, keyHash])
+  @@index([expiresAt])
 }
