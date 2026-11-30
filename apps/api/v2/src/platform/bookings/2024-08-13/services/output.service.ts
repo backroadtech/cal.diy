@@ -66,7 +66,7 @@ const seatedBookingMetadataSchema = z.object({}).catchall(z.string()).describe("
 
 type DatabaseUser = { id: number; name: string | null; email: string; username: string | null };
 
-type DatabaseBooking = Booking & {
+type DatabaseBooking = Omit<Booking, "bookingHQBeforeBufferMinutes" | "bookingHQAfterBufferMinutes"> & {
   eventType: {
     id: number;
     slug: string;

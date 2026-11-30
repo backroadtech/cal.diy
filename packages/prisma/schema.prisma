@@ -876,6 +876,8 @@ model Booking {
   responses              Json?
   startTime              DateTime
   endTime                DateTime
+  bookingHQBeforeBufferMinutes Int @default(0)
+  bookingHQAfterBufferMinutes  Int @default(0)
   attendees              Attendee[]
   location               String?
   createdAt              DateTime                   @default(now())

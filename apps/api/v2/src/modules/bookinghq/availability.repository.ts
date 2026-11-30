@@ -233,15 +233,13 @@ export async function evaluateAvailability(
       b."userId",
       (
         EXTRACT(EPOCH FROM b."startTime") * 1000
-        - COALESCE(e."beforeEventBuffer", 0) * 60000.0
+        - b."bookingHQBeforeBufferMinutes" * 60000.0
       )::double precision AS start,
       (
         EXTRACT(EPOCH FROM b."endTime") * 1000
-        + COALESCE(e."afterEventBuffer", 0) * 60000.0
+        + b."bookingHQAfterBufferMinutes" * 60000.0
       )::double precision AS "end"
     FROM "Booking" b
-    LEFT JOIN "EventType" e
-      ON e.id = b."eventTypeId"
     WHERE b.status IN (
       'accepted', 'pending', 'awaiting_host'
     )
@@ -253,11 +251,11 @@ export async function evaluateAvailability(
       )
       AND (
         EXTRACT(EPOCH FROM b."startTime") * 1000
-        - COALESCE(e."beforeEventBuffer", 0) * 60000.0
+        - b."bookingHQBeforeBufferMinutes" * 60000.0
       ) < ${bufferedEnd}::double precision
       AND (
         EXTRACT(EPOCH FROM b."endTime") * 1000
-        + COALESCE(e."afterEventBuffer", 0) * 60000.0
+        + b."bookingHQAfterBufferMinutes" * 60000.0
       ) > ${bufferedStart}::double precision
   `;
 

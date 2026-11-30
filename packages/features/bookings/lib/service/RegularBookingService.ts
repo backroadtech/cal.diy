@@ -196,6 +196,8 @@ export const buildDryRunBooking = ({
     title: eventName,
     startTime: new Date(startTime),
     endTime: new Date(endTime),
+    bookingHQBeforeBufferMinutes: 0,
+    bookingHQAfterBufferMinutes: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
     attendees: [],
