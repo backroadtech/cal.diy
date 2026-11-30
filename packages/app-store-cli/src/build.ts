@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { formatGeneratedAppFile } from "./utils/runYarn";
+import { validateGeneratedAppFile, writeGeneratedAppFile } from "./utils/safeAppPath";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -11,24 +12,10 @@ import { getAppName } from "./utils/getAppName";
 
 const isInWatchMode = process.argv[2] === "--watch";
 
-const repoRoot = path.resolve(__dirname, "../../..");
+
 
 const formatFileWithBiome = (filePath: string) => {
-  // Normalize to forward slashes for cross-platform Biome compatibility
-  const normalizedPath = filePath.replace(/\\/g, "/");
-  const { status } = spawnSync(
-    "yarn",
-    ["biome", "format", "--write", "--no-errors-on-unmatched", normalizedPath],
-    {
-      stdio: "inherit",
-      cwd: repoRoot,
-      shell: true,
-    }
-  );
-
-  if (status !== 0) {
-    throw new Error(`Biome formatting failed for ${filePath}`);
-  }
+  formatGeneratedAppFile(filePath);
 };
 
 const formatOutput = (source: string) => source;
@@ -517,9 +504,16 @@ function generateFiles() {
     ["video.adapters.generated.ts", videoOutput],
     ["redirect-apps.generated.ts", redirectAppsOutput],
   ];
+  filesToGenerate.forEach(([fileName]) => {
+    validateGeneratedAppFile(APP_STORE_PATH, fileName);
+  });
+
   filesToGenerate.forEach(([fileName, output]) => {
-    const filePath = path.join(APP_STORE_PATH, fileName);
-    fs.writeFileSync(filePath, formatOutput(`${banner}${output.join("\n")}`));
+    const filePath = writeGeneratedAppFile(
+      APP_STORE_PATH,
+      fileName,
+      formatOutput(`${banner}${output.join("\n")}`)
+    );
     formatFileWithBiome(filePath);
   });
   console.log(`Generated ${filesToGenerate.map(([fileName]) => fileName).join(", ")}`);

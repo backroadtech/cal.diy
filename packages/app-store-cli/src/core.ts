@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { APP_STORE_PATH, IS_WINDOWS_PLATFORM, TEMPLATES_PATH } from "./constants";
-import execSync from "./utils/execSync";
+import { APP_STORE_PATH, TEMPLATES_PATH } from "./constants";
+import { generateWorkspaceAppFiles, installWorkspaceDependencies } from "./utils/runYarn";
+import { assertSafeDirectoryTree, resolveSafeAppPath } from "./utils/safeAppPath";
 
 const slugify = (str: string) => {
   // A valid dir name
@@ -18,10 +19,23 @@ export function getSlugFromAppName(appName: string): string {
 }
 
 export function getAppDirPath(slug: string, isTemplate: boolean) {
-  if (!isTemplate) {
-    return path.join(APP_STORE_PATH, `${slug}`);
+  return resolveSafeAppPath(
+    isTemplate ? TEMPLATES_PATH : APP_STORE_PATH,
+    slug
+  );
+}
+
+function assertDestinationAbsent(destination: string): void {
+  try {
+    fs.lstatSync(destination);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    throw error;
   }
-  return path.join(TEMPLATES_PATH, `${slug}`);
+
+  throw new Error("Application destination already exists");
 }
 
 const updatePackageJson = ({
@@ -75,12 +89,35 @@ export const BaseAppFork = {
   }) => {
     const appDirPath = getAppDirPath(slug, isTemplate);
     if (!editMode) {
-      await execSync(IS_WINDOWS_PLATFORM ? `mkdir ${appDirPath}` : `mkdir -p ${appDirPath}`);
-      await execSync(
-        IS_WINDOWS_PLATFORM
-          ? `xcopy "${TEMPLATES_PATH}\\${template}\\*" "${appDirPath}" /e /i`
-          : `cp -r ${TEMPLATES_PATH}/${template}/* ${appDirPath}`
-      );
+      const templatePath = resolveSafeAppPath(TEMPLATES_PATH, template);
+
+      assertSafeDirectoryTree(templatePath);
+      assertDestinationAbsent(appDirPath);
+
+      if (templatePath === appDirPath) {
+        throw new Error("Template and destination cannot be identical");
+      }
+
+      fs.mkdirSync(appDirPath, { recursive: false });
+
+      for (const entry of fs.readdirSync(templatePath)) {
+        if (entry.startsWith(".")) {
+          continue;
+        }
+
+        fs.cpSync(
+          path.join(templatePath, entry),
+          path.join(appDirPath, entry),
+          {
+            recursive: true,
+            force: false,
+            errorOnExist: true,
+            dereference: false,
+          }
+        );
+      }
+
+      assertSafeDirectoryTree(appDirPath);
     } else {
       if (!oldSlug) {
         throw new Error("oldSlug is required when editMode is true");
@@ -89,11 +126,14 @@ export const BaseAppFork = {
         // We need to rename only if they are different
         const oldAppDirPath = getAppDirPath(oldSlug, isTemplate);
 
-        await execSync(
-          IS_WINDOWS_PLATFORM ? `move ${oldAppDirPath} ${appDirPath}` : `mv ${oldAppDirPath} ${appDirPath}`
-        );
+        assertSafeDirectoryTree(oldAppDirPath);
+        assertDestinationAbsent(appDirPath);
+
+        fs.renameSync(oldAppDirPath, appDirPath);
       }
     }
+    assertSafeDirectoryTree(appDirPath);
+
     updatePackageJson({ slug, appDirPath, appDescription: description });
 
     const categoryToVariantMap = {
@@ -143,15 +183,20 @@ export const BaseAppFork = {
         .replace(/_APP_DIR_/g, slug)
     );
     // New monorepo package has been added, so we need to run yarn again
-    await execSync("yarn");
+    installWorkspaceDependencies();
   },
 
   delete: async ({ slug, isTemplate }: { slug: string; isTemplate: boolean }) => {
     const appDirPath = getAppDirPath(slug, isTemplate);
-    await execSync(IS_WINDOWS_PLATFORM ? `rd /s /q ${appDirPath}` : `rm -rf ${appDirPath}`);
+    assertSafeDirectoryTree(appDirPath);
+
+    fs.rmSync(appDirPath, {
+      recursive: true,
+      force: false,
+    });
   },
 };
 
 export const generateAppFiles = async () => {
-  await execSync(`yarn ts-node --transpile-only src/build.ts`);
+  generateWorkspaceAppFiles();
 };
