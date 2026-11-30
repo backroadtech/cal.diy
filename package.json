@@ -119,6 +119,7 @@
     "vitest-mock-extended": "3.1.0"
   },
   "resolutions": {
+    "@graphql-tools/executor-legacy-ws@^1.1.17": "1.1.36",
     "glob@10.3.1": "10.5.0",
     "glob@10.3.10": "10.5.0",
     "glob@10.4.5": "10.5.0",
