@@ -221,7 +221,9 @@ function getAndUpdateNormalizedValues(field: RhfFormFields[number], t: TFunction
   }
 
   const translatedDefaultLabel = t(field.defaultLabel || "");
-  const label = field.labelAsSafeHtml || field.label || translatedDefaultLabel;
+  const label = fieldsThatSupportLabelAsSafeHtml.includes(field.type)
+    ? field.labelAsSafeHtml ?? ""
+    : field.label || translatedDefaultLabel;
   const placeholder = field.placeholder || t(field.defaultPlaceholder || "");
 
   if (field.variantsConfig?.variants) {

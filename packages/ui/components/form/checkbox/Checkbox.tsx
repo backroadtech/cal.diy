@@ -1,3 +1,4 @@
+import { markdownToSafeHTML } from "@calcom/lib/markdownToSafeHTML";
 import classNames from "@calcom/ui/classNames";
 import { CheckIcon } from "@coss/ui/icons";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
@@ -90,7 +91,7 @@ const CheckboxField = forwardRef<HTMLInputElement, Props>(
                   />
                 </div>
                 {descriptionAsSafeHtml ? (
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: Content is sanitized via descriptionAsSafeHtml prop
+                  // biome-ignore lint/security/noDangerouslySetInnerHtml: Content is sanitized at the rendering boundary via markdownToSafeHTML
                   <span
                     className={classNames(
                       "text-default ml-2 text-sm [&_a]:text-blue-500",
@@ -98,7 +99,7 @@ const CheckboxField = forwardRef<HTMLInputElement, Props>(
                       rest.descriptionClassName
                     )}
                     dangerouslySetInnerHTML={{
-                      __html: descriptionAsSafeHtml,
+                      __html: markdownToSafeHTML(descriptionAsSafeHtml),
                     }}
                   />
                 ) : (

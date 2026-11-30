@@ -83,3 +83,85 @@ const expectScenario = {
     expect(formMethods.getValues(`responses.${identifier}`)).toEqual(value);
   },
 };
+
+describe("FormBuilderField HTML security", () => {
+  function renderBooleanLabel(label: string, labelAsSafeHtml: string) {
+    return renderComponent({
+      props: {
+        field: {
+          name: "acceptTerms",
+          type: "boolean",
+          label,
+          labelAsSafeHtml,
+        },
+        readOnly: false,
+        className: "",
+      },
+      formDefaultValues: {
+        responses: {
+          acceptTerms: false,
+        },
+      },
+    });
+  }
+
+  it("does not fall back to raw HTML when the sanitized label is empty", () => {
+    renderBooleanLabel(
+      '<span onclick="void(0)">Untrusted fallback</span>',
+      ""
+    );
+
+    expect(screen.getByRole("checkbox")).toBeInTheDocument();
+    expect(screen.queryByText("Untrusted fallback")).toBeNull();
+    expect(document.querySelector("[onclick]")).toBeNull();
+  });
+
+  it("preserves legitimate sanitized rich-text labels", () => {
+    renderBooleanLabel(
+      "Accept terms",
+      "<strong>Accept terms</strong>"
+    );
+
+    const label = screen.getByText("Accept terms");
+
+    expect(label.tagName).toBe("STRONG");
+    expect(screen.getByRole("checkbox")).toBeInTheDocument();
+  });
+
+  it("sanitizes unsafe content at the checkbox rendering boundary", () => {
+    renderBooleanLabel(
+      "Accept terms",
+      '<span onclick="void(0)">Accept terms</span>'
+    );
+
+    expect(screen.getByText("Accept terms")).toBeInTheDocument();
+    expect(document.querySelector("[onclick]")).toBeNull();
+  });
+
+  it("preserves safe terms and conditions links", () => {
+    renderBooleanLabel(
+      "Terms and conditions",
+      '<a href="https://example.invalid/terms">Terms and conditions</a>'
+    );
+
+    const link = screen.getByRole("link", {
+      name: "Terms and conditions",
+    });
+
+    expect(link).toHaveAttribute(
+      "href",
+      "https://example.invalid/terms"
+    );
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("rejects unsafe hyperlinks in checkbox labels", () => {
+    renderBooleanLabel(
+      "Terms",
+      '<a href="javascript:void(0)">Terms</a>'
+    );
+
+    expect(screen.getByText("Terms")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Terms" })).toBeNull();
+  });
+});

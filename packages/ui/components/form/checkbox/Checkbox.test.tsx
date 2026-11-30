@@ -58,3 +58,86 @@ describe("Tests for CheckboxField component", () => {
     expect(checkboxInput).not.toBeChecked();
   });
 });
+
+describe("CheckboxField HTML security", () => {
+  test("preserves legitimate rich-text descriptions", () => {
+    const { container } = render(
+      <CheckboxField
+        descriptionAsSafeHtml="<strong>Accept the terms</strong>"
+      />
+    );
+
+    expect(container.querySelector("strong")?.textContent).toBe(
+      "Accept the terms"
+    );
+  });
+
+  test("removes script elements", () => {
+    const { container, getByText } = render(
+      <CheckboxField
+        descriptionAsSafeHtml="<script>void(0)</script><p>Accept terms</p>"
+      />
+    );
+
+    expect(container.querySelector("script")).toBeNull();
+    expect(getByText("Accept terms")).toBeInTheDocument();
+  });
+
+  test("removes inline event handlers", () => {
+    const { container } = render(
+      <CheckboxField
+        descriptionAsSafeHtml={'<span onclick="void(0)">Accept terms</span>'}
+      />
+    );
+
+    expect(container.querySelector("[onclick]")).toBeNull();
+  });
+
+  test("rejects unsafe hyperlink protocols", () => {
+    const { container } = render(
+      <CheckboxField
+        descriptionAsSafeHtml={'<a href="javascript:void(0)">Terms</a>'}
+      />
+    );
+
+    expect(container.querySelector("a[href]")).toBeNull();
+  });
+
+  test("preserves legitimate links with security attributes", () => {
+    const { getByRole } = render(
+      <CheckboxField
+        descriptionAsSafeHtml={'<a href="https://example.invalid/terms">Terms</a>'}
+      />
+    );
+
+    const link = getByRole("link", { name: "Terms" });
+
+    expect(link).toHaveAttribute(
+      "href",
+      "https://example.invalid/terms"
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  test("removes unapproved inline CSS", () => {
+    const { container } = render(
+      <CheckboxField
+        descriptionAsSafeHtml={'<p style="position:fixed">Terms</p>'}
+      />
+    );
+
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  test("keeps ordinary descriptions as escaped text", () => {
+    const description = "<strong>Plain text</strong>";
+
+    const { container, getByText } = render(
+      <CheckboxField description={description} />
+    );
+
+    expect(container.querySelector("strong")).toBeNull();
+    expect(getByText(description)).toBeInTheDocument();
+  });
+});
