@@ -3565,20 +3565,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@faker-js/faker@npm:9.2.0":
-  version: 9.2.0
-  resolution: "@faker-js/faker@npm:9.2.0"
-  checksum: 10/c233aaa41ebc4f4bed36c1304c399c424b9e5abca9cb8fe54ce73d4162ec7acd66f294b90c85ed7a5df774400e44f0a10364bdd41f49e72cb519a48b5948939f
-  languageName: node
-  linkType: hard
-
-"@faker-js/faker@npm:^8.0.2":
-  version: 8.4.1
-  resolution: "@faker-js/faker@npm:8.4.1"
-  checksum: 10/5983c2ea64f26055ad6648de748878e11ebe2fb751e3c7435ae141cdffabc2dccfe4c4f49da69a3d2add71e21b415c683ac5fba196fab0d5ed6779fbec436c80
-  languageName: node
-  linkType: hard
-
 "@floating-ui/core@npm:^1.7.3":
   version: 1.7.3
   resolution: "@floating-ui/core@npm:1.7.3"
@@ -10906,18 +10892,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@snaplet/copycat@npm:4.1.0":
-  version: 4.1.0
-  resolution: "@snaplet/copycat@npm:4.1.0"
-  dependencies:
-    "@faker-js/faker": "npm:^8.0.2"
-    fictional: "npm:^1.0.0"
-    string-argv: "npm:^0.3.2"
-    uuid: "npm:^8.3.2"
-  checksum: 10/97824ab0e9785eecf0af488427b4f2095c69a32f6c28e0d5005bde609d60c4d2651ea57e3191fd89dcb2d7d9390ce6089aecb64debbc70492c41b4a0e94da461
-  languageName: node
-  linkType: hard
-
 "@snyk/protect@npm:latest":
   version: 1.1295.4
   resolution: "@snyk/protect@npm:1.1295.4"
@@ -15214,11 +15188,9 @@ __metadata:
     "@biomejs/biome": "npm:2.3.10"
     "@changesets/changelog-github": "npm:0.5.1"
     "@changesets/cli": "npm:2.29.4"
-    "@faker-js/faker": "npm:9.2.0"
     "@jetstreamapp/soql-parser-js": "npm:6.1.0"
     "@playwright/test": "npm:1.57.0"
     "@prisma/internals": "npm:6.16.2"
-    "@snaplet/copycat": "npm:4.1.0"
     "@testing-library/jest-dom": "npm:5.17.0"
     "@testing-library/react": "npm:16.0.1"
     "@vitest/coverage-v8": "npm:4.1.8"
@@ -17449,7 +17421,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"decimal.js@npm:^10.4.0, decimal.js@npm:^10.4.3":
+"decimal.js@npm:^10.4.3":
   version: 10.4.3
   resolution: "decimal.js@npm:10.4.3"
   checksum: 10/de663a7bc4d368e3877db95fcd5c87b965569b58d16cdc4258c063d231ca7118748738df17cd638f7e9dd0be8e34cec08d7234b20f1f2a756a52fc5a38b188d0
@@ -19365,18 +19337,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fictional@npm:^1.0.0":
-  version: 1.0.0
-  resolution: "fictional@npm:1.0.0"
-  dependencies:
-    decimal.js: "npm:^10.4.0"
-    fast-json-stable-stringify: "npm:^2.1.0"
-    fnv-plus: "npm:^1.3.1"
-    siphash: "npm:^1.1.0"
-  checksum: 10/2cb4532530d5450344668976632ad6244e9ddf7e7ae941b205672406ba13a907f862332aa02c52a33505f7292033ddd7b56c754126dcf448fe03535b8d0df8c9
-  languageName: node
-  linkType: hard
-
 "figures@npm:^3.0.0, figures@npm:^3.2.0":
   version: 3.2.0
   resolution: "figures@npm:3.2.0"
@@ -19540,13 +19500,6 @@ __metadata:
   version: 1.1.0
   resolution: "fn.name@npm:1.1.0"
   checksum: 10/000198af190ae02f0138ac5fa4310da733224c628e0230c81e3fff7c4e094af7e0e8bb9f4357cabd21db601759d89f3445da744afbae20623cfa41edf3888397
-  languageName: node
-  linkType: hard
-
-"fnv-plus@npm:^1.3.1":
-  version: 1.3.1
-  resolution: "fnv-plus@npm:1.3.1"
-  checksum: 10/40d9e772de591eb32c73f86d5980b3fe40deef7ed60864793c1eb0a98099da53ede7cf00d3d2ab133f64fb383519e9009f6eb7413eaed6f4af1ad2fb0791df60
   languageName: node
   linkType: hard
 
@@ -30947,13 +30900,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"siphash@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "siphash@npm:1.1.0"
-  checksum: 10/f80bf1cf532ce74a866b12bed2cfdf9fe4dbb62bf6b07ac6c18984b9e92014ebc293a6e59fc23e382d47a188b6995bb96d9190b7ac9fef15db2b9d056842a349
-  languageName: node
-  linkType: hard
-
 "sirv@npm:^2.0.3, sirv@npm:^2.0.4":
   version: 2.0.4
   resolution: "sirv@npm:2.0.4"
@@ -31419,7 +31365,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"string-argv@npm:^0.3.1, string-argv@npm:^0.3.2, string-argv@npm:~0.3.1":
+"string-argv@npm:^0.3.1, string-argv@npm:~0.3.1":
   version: 0.3.2
   resolution: "string-argv@npm:0.3.2"
   checksum: 10/f9d3addf887026b4b5f997a271149e93bf71efc8692e7dc0816e8807f960b18bcb9787b45beedf0f97ff459575ee389af3f189d8b649834cac602f2e857e75af
