@@ -1,4 +1,8 @@
-import jimp from "jimp";
+import sharp from "sharp";
+
+const MAX_INPUT_BYTES = 5 * 1024 * 1024;
+const MAX_INPUT_PIXELS = 16_000_000;
+const MAX_OUTPUT_DIMENSION = 2048;
 
 export function isBase64Image(value: string): boolean {
   return /^data:image\/(png|jpe?g);base64,/i.test(value);
@@ -10,27 +14,84 @@ export async function resizeBase64Image(
     maxSize?: number;
   }
 ) {
-  if (!base64OrUrl.startsWith("data:")) {
-    // might be a `https://` or something
+  if (!/^data:/i.test(base64OrUrl)) {
     return base64OrUrl;
   }
-  const mimeMatch = base64OrUrl.match(/^data:(\w+\/\w+);/);
-  const mimetype = mimeMatch?.[1];
-  if (!mimetype) {
-    throw new Error(`Could not distinguish mimetype`);
-  }
-  const buffer = Buffer.from(base64OrUrl.replace(/^data:image\/\w+;base64,/, ""), "base64");
 
-  const {
-    // 96px is the height of the image on https://cal.com/peer
-    maxSize = 96 * 4,
-  } = opts ?? {};
-  const image = await jimp.read(buffer);
-  const currentSize = Math.max(image.getWidth(), image.getHeight());
-  if (currentSize > maxSize) {
-    image.resize(jimp.AUTO, maxSize);
-  }
-  const newBuffer = await image.getBufferAsync(mimetype);
+  const prefix = /^data:image\/(png|jpe?g);base64,/i.exec(base64OrUrl);
 
-  return `data:${mimetype};base64,${newBuffer.toString("base64")}`;
+  if (!prefix) {
+    throw new Error("Unsupported image format");
+  }
+
+  const maxSize = opts?.maxSize ?? 384;
+
+  if (
+    !Number.isInteger(maxSize) ||
+    maxSize < 1 ||
+    maxSize > MAX_OUTPUT_DIMENSION
+  ) {
+    throw new Error("Invalid image resize dimensions");
+  }
+
+  const encoded = base64OrUrl.slice(prefix[0].length);
+
+  if (encoded.length > Math.ceil(MAX_INPUT_BYTES / 3) * 4) {
+    throw new Error("Image exceeds input size limit");
+  }
+
+  if (
+    !encoded.length ||
+    encoded.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)
+  ) {
+    throw new Error("Invalid base64 image");
+  }
+
+  const buffer = Buffer.from(encoded, "base64");
+
+  if (
+    !buffer.length ||
+    buffer.length > MAX_INPUT_BYTES ||
+    buffer.toString("base64") !== encoded
+  ) {
+    throw new Error("Invalid image data or size");
+  }
+
+  const format = prefix[1].toLowerCase() === "png" ? "png" : "jpeg";
+
+  const image = sharp(buffer, {
+    limitInputPixels: MAX_INPUT_PIXELS,
+    failOn: "warning",
+    animated: false,
+  });
+
+  const metadata = await image.metadata();
+
+  if (
+    metadata.format !== format ||
+    !metadata.width ||
+    !metadata.height ||
+    metadata.width * metadata.height > MAX_INPUT_PIXELS ||
+    (metadata.pages ?? 1) > 1
+  ) {
+    throw new Error("Invalid or unsupported image content");
+  }
+
+  const resized = image
+    .rotate()
+    .resize({
+      width: maxSize,
+      height: maxSize,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .timeout({ seconds: 10 });
+
+  const output =
+    format === "png"
+      ? await resized.png().toBuffer()
+      : await resized.jpeg({ quality: 85 }).toBuffer();
+
+  return `data:image/${format};base64,${output.toString("base64")}`;
 }
