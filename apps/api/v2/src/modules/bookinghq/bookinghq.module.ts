@@ -1,3 +1,4 @@
+import { PublicBookingController } from "./public-booking.controller";
 import { Module } from "@nestjs/common";
 
 import { PrismaModule } from "@/modules/prisma/prisma.module";
@@ -7,7 +8,7 @@ import { BookingHQController } from "./bookinghq.controller";
 
 @Module({
   imports: [PrismaModule],
-  controllers: [BookingHQController],
+  controllers: [BookingHQController, PublicBookingController],
   providers: [BookingHQAuthGuard],
 })
 export class BookingHQModule {}

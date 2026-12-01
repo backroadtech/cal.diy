@@ -78,13 +78,14 @@ const DAY = 86_400_000;
  * This function does not authorize public access,
  * publish hidden event types, or create bookings.
  */
-export async function evaluateAvailability(
+export async function loadAvailabilitySnapshot(
   db: AccountQueryClient,
   teamId: number,
   eventTypeId: number,
   start: number,
-  now: number
-): Promise<AvailabilityResult> {
+  now: number,
+  lastStart: number = start
+) {
   if (!validId(teamId) || !validId(eventTypeId)) {
     throw new AvailabilityError(404, "Event not found");
   }
@@ -94,8 +95,11 @@ export async function evaluateAvailability(
     !Number.isSafeInteger(now) ||
     Math.abs(start) > 8.64e15 ||
     Math.abs(now) > 8.64e15 ||
+    !Number.isSafeInteger(lastStart) ||
     start < now ||
-    start - now > 366 * DAY
+    lastStart < start ||
+    lastStart - start > 8 * DAY ||
+    lastStart - now > 366 * DAY
   ) {
     throw new AvailabilityError(400, "Invalid appointment time");
   }
@@ -148,7 +152,10 @@ export async function evaluateAvailability(
   const bufferedStart = start -
     configuration.beforeBufferMinutes * MINUTE;
 
-  const bufferedEnd = end +
+  const rangeEnd = lastStart +
+    configuration.durationMinutes * MINUTE;
+
+  const bufferedEnd = rangeEnd +
     configuration.afterBufferMinutes * MINUTE;
 
   const priorities = await db.$queryRaw<
@@ -216,7 +223,7 @@ export async function evaluateAvailability(
             row.timeZone,
             row.intervals,
             start,
-            end
+            rangeEnd
           ),
     }));
 
@@ -289,6 +296,54 @@ export async function evaluateAvailability(
         to_timestamp(${bufferedStart}::double precision / 1000)
   `;
 
+  return {
+    teamId,
+    configuration,
+    priorityUserIds,
+    candidates,
+    occupancy: occupancy.filter(
+      row => selectedIds.has(row.userId)
+    ),
+    timeOff: timeOff.filter(
+      row => selectedIds.has(row.userId)
+    ),
+    firstStart: start,
+    lastStart,
+    now,
+  };
+}
+
+export type AvailabilitySnapshot =
+  Awaited<ReturnType<typeof loadAvailabilitySnapshot>>;
+
+export function evaluateAvailabilitySnapshot(
+  snapshot: AvailabilitySnapshot,
+  start: number
+): AvailabilityResult {
+  if (
+    !Number.isSafeInteger(start) ||
+    start < snapshot.firstStart ||
+    start > snapshot.lastStart
+  ) {
+    throw new AvailabilityError(
+      400,
+      "Invalid appointment time"
+    );
+  }
+
+  const {
+    teamId,
+    configuration,
+    priorityUserIds,
+    candidates,
+    occupancy,
+    timeOff,
+    now,
+  } = snapshot;
+
+  const end = start +
+    configuration.durationMinutes * MINUTE;
+
   const result = selectHost({
     teamId,
     accountMode: configuration.accountMode,
@@ -303,12 +358,8 @@ export async function evaluateAvailability(
     minimumNoticeMinutes: configuration.minimumNoticeMinutes,
     bookingWindowDays: 366,
     candidates,
-    occupancy: occupancy.filter(
-      row => selectedIds.has(row.userId)
-    ),
-    timeOff: timeOff.filter(
-      row => selectedIds.has(row.userId)
-    ),
+    occupancy,
+    timeOff,
   });
 
   return {
@@ -317,4 +368,25 @@ export async function evaluateAvailability(
     start,
     end,
   };
+}
+
+export async function evaluateAvailability(
+  db: AccountQueryClient,
+  teamId: number,
+  eventTypeId: number,
+  start: number,
+  now: number
+): Promise<AvailabilityResult> {
+  const snapshot = await loadAvailabilitySnapshot(
+    db,
+    teamId,
+    eventTypeId,
+    start,
+    now
+  );
+
+  return evaluateAvailabilitySnapshot(
+    snapshot,
+    start
+  );
 }

@@ -2898,6 +2898,7 @@ model BookingHQAccount {
 
   memberships BookingHQMembership[]
   eventPolicies BookingHQEventPolicy[]
+  publicBusiness BookingHQPublicBusiness?
 }
 
 model BookingHQMembership {
@@ -2972,6 +2973,7 @@ model BookingHQEventPolicy {
 
   @@unique([eventTypeId, teamId])
   @@index([teamId])
+  publicEvent BookingHQPublicEvent?
 }
 
 model BookingHQPriority {
@@ -3030,4 +3032,36 @@ model BookingHQIdempotency {
 
   @@id([teamId, actorUserId, operation, keyHash])
   @@index([expiresAt])
+}
+
+model BookingHQPublicEvent {
+  eventTypeId Int @id
+  teamId      Int
+  businessSlug String @db.VarChar(63)
+  eventSlug    String @db.VarChar(63)
+  enabled      Boolean @default(false)
+  version      Int @default(1)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  policy BookingHQEventPolicy @relation(fields: [eventTypeId, teamId], references: [eventTypeId, teamId], onDelete: Restrict)
+
+  @@unique([eventTypeId, teamId])
+  @@unique([businessSlug, eventSlug])
+  @@index([teamId, enabled])
+  business BookingHQPublicBusiness @relation(fields: [teamId, businessSlug], references: [teamId, businessSlug], onDelete: Restrict)
+}
+
+model BookingHQPublicBusiness {
+  teamId Int @id
+  businessSlug String @unique @db.VarChar(63)
+  enabled Boolean @default(false)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  account BookingHQAccount @relation(fields: [teamId], references: [teamId], onDelete: Restrict)
+  events BookingHQPublicEvent[]
+
+  @@unique([teamId, businessSlug])
 }
