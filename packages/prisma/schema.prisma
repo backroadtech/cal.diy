@@ -937,6 +937,7 @@ model Booking {
   @@index([userId, status, startTime])
   @@index([eventTypeId, status])
   @@index([userId, createdAt])
+  bookingHQGuestCredential BookingHQGuestCredential?
 }
 
 model Tracking {
@@ -3064,4 +3065,16 @@ model BookingHQPublicBusiness {
   events BookingHQPublicEvent[]
 
   @@unique([teamId, businessSlug])
+}
+
+model BookingHQGuestCredential {
+  bookingId Int @id
+  tokenHash String @unique @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }

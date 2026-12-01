@@ -16,6 +16,9 @@ interface BookingTransaction extends AccountQueryClient {
   ): Promise<number>;
 }
 
+export type BookingCreationMode =
+  "development" | "public-development";
+
 export interface BookingCreationInput {
   teamId: number;
   eventTypeId: number;
@@ -77,8 +80,34 @@ const validId = (value: number) =>
 export async function createBookingInTransaction(
   tx: BookingTransaction,
   input: BookingCreationInput,
-  now: number
+  now: number,
+  mode: BookingCreationMode = "development"
 ): Promise<BookingCreationResult> {
+  if (
+    mode !== "development" &&
+    mode !== "public-development"
+  ) {
+    throw new BookingCreationError(
+      400,
+      "Invalid booking creation mode"
+    );
+  }
+
+  const publicMode =
+    mode === "public-development";
+
+  if (
+    publicMode &&
+    (
+      process.env.NODE_ENV !== "development" ||
+      process.env.BOOKINGHQ_ENABLE_PUBLIC_DEV_API !== "true"
+    )
+  ) {
+    throw new BookingCreationError(
+      404,
+      "Event not found"
+    );
+  }
   if (
     !input ||
     !validId(input.teamId) ||
@@ -88,7 +117,9 @@ export async function createBookingInTransaction(
     Math.abs(input.start) > 8.64e15 ||
     Math.abs(now) > 8.64e15 ||
     typeof input.requestKey !== "string" ||
-    !/^[A-Za-z0-9_-]{16,128}$/.test(input.requestKey) ||
+    !(publicMode
+      ? /^[a-f0-9]{64}$/.test(input.requestKey)
+      : /^[A-Za-z0-9_-]{16,128}$/.test(input.requestKey)) ||
     typeof input.name !== "string" ||
     input.name.trim().length < 1 ||
     input.name.trim().length > 100 ||
@@ -111,6 +142,7 @@ export async function createBookingInTransaction(
     input.teamId,
     input.eventTypeId,
     input.requestKey,
+    ...(publicMode ? ["public-development-v1"] : []),
   ]));
 
   const requestHash = digest(JSON.stringify([
@@ -120,6 +152,7 @@ export async function createBookingInTransaction(
     name,
     email,
     input.timeZone,
+    ...(publicMode ? ["public-development-v1"] : []),
   ]));
 
   // Conservative MVP serialization across all BookingHQ
@@ -244,6 +277,9 @@ export async function createBookingInTransaction(
 
   const metadata = JSON.stringify({
     bookingHQRequestHash: requestHash,
+    ...(publicMode
+      ? { bookingHQCreationMode: "public-development-v1" }
+      : {}),
   });
 
   const inserted = await tx.$queryRaw<

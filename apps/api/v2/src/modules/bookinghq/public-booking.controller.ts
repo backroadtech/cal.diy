@@ -1,6 +1,11 @@
 import {
   BadRequestException,
+  Body,
   Controller,
+  Headers,
+  HttpCode,
+  Post,
+  ServiceUnavailableException,
   Get,
   Header,
   HttpException,
@@ -25,6 +30,18 @@ import {
 import {
   AvailabilityError,
 } from "./availability.repository";
+
+import {
+  createPublicBooking,
+} from "./public-booking.service";
+
+import {
+  BookingCreationError,
+} from "./booking-creation.service";
+
+import {
+  validGuestToken,
+} from "./guest-credential.service";
 
 @Controller({
   path: "api/bookinghq/public/v1",
@@ -52,7 +69,8 @@ export class PublicBookingController {
     } catch (error) {
       if (
         error instanceof PublicEventError ||
-        error instanceof AvailabilityError
+        error instanceof AvailabilityError ||
+        error instanceof BookingCreationError
       ) {
         throw new HttpException(
           error.message,
@@ -150,6 +168,106 @@ export class PublicBookingController {
           isolationLevel: "RepeatableRead",
           maxWait: 2000,
           timeout: 5000,
+        }
+      )
+    );
+  }
+
+  @Post(":businessSlug/:eventSlug/bookings")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  async create(
+    @Param("businessSlug") businessSlug: string,
+    @Param("eventSlug") eventSlug: string,
+    @Headers("idempotency-key") requestKey: unknown,
+    @Body() body: unknown
+  ) {
+    this.requireDevelopmentActivation();
+
+    if (
+      process.env.BOOKINGHQ_ENABLE_PUBLIC_BOOKING_DEV !== "true"
+    ) {
+      throw new NotFoundException("Not found");
+    }
+
+    const secret =
+      process.env.BOOKINGHQ_GUEST_TOKEN_SECRET;
+
+    if (!validGuestToken(secret)) {
+      throw new ServiceUnavailableException(
+        "Booking service unavailable"
+      );
+    }
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      !validGuestToken(requestKey)
+    ) {
+      throw new BadRequestException(
+        "Invalid booking request"
+      );
+    }
+
+    const input = body as Record<string, unknown>;
+
+    const allowed = [
+      "start",
+      "name",
+      "email",
+      "timeZone",
+    ];
+
+    const keys = Object.keys(input);
+
+    if (
+      keys.length !== allowed.length ||
+      keys.some(key => !allowed.includes(key)) ||
+      typeof input.start !== "number" ||
+      !Number.isSafeInteger(input.start) ||
+      typeof input.name !== "string" ||
+      input.name.length > 100 ||
+      typeof input.email !== "string" ||
+      input.email.length > 254 ||
+      typeof input.timeZone !== "string" ||
+      input.timeZone.length > 100
+    ) {
+      throw new BadRequestException(
+        "Invalid booking request"
+      );
+    }
+
+    const request = {
+      start: input.start,
+      name: input.name,
+      email: input.email,
+      timeZone: input.timeZone,
+      requestKey,
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(
+        async tx => {
+          const data = await createPublicBooking(
+            tx,
+            businessSlug,
+            eventSlug,
+            request,
+            Date.now(),
+            secret
+          );
+
+          return {
+            status: "success",
+            data,
+          };
+        },
+        {
+          isolationLevel: "ReadCommitted",
+          maxWait: 2000,
+          timeout: 10000,
         }
       )
     );
