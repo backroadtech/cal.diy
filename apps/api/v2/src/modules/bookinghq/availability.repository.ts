@@ -84,8 +84,23 @@ export async function loadAvailabilitySnapshot(
   eventTypeId: number,
   start: number,
   now: number,
-  lastStart: number = start
+  lastStart: number = start,
+  excludeBookingId?: number
 ) {
+  if (
+    excludeBookingId !== undefined &&
+    (
+      !Number.isSafeInteger(excludeBookingId) ||
+      excludeBookingId < 1 ||
+      excludeBookingId > 2147483647
+    )
+  ) {
+    throw new AvailabilityError(
+      400,
+      "Invalid appointment exclusion"
+    );
+  }
+
   if (!validId(teamId) || !validId(eventTypeId)) {
     throw new AvailabilityError(404, "Event not found");
   }
@@ -247,7 +262,11 @@ export async function loadAvailabilitySnapshot(
         + b."bookingHQAfterBufferMinutes" * 60000.0
       )::double precision AS "end"
     FROM "Booking" b
-    WHERE b.status IN (
+    WHERE (
+        ${excludeBookingId ?? null}::integer IS NULL
+        OR b.id <> ${excludeBookingId ?? null}::integer
+      )
+      AND b.status IN (
       'accepted', 'pending', 'awaiting_host'
     )
       AND EXISTS (

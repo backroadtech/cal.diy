@@ -43,6 +43,20 @@ import {
   validGuestToken,
 } from "./guest-credential.service";
 
+import {
+  authorizeGuestBooking,
+  guestBookingDetails,
+} from "./guest-authorization.repository";
+
+import {
+  cancelGuestBooking,
+  GuestLifecycleError,
+} from "./guest-cancellation.service";
+
+import {
+  rescheduleGuestBooking,
+} from "./guest-rescheduling.service";
+
 @Controller({
   path: "api/bookinghq/public/v1",
   version: VERSION_NEUTRAL,
@@ -70,7 +84,8 @@ export class PublicBookingController {
       if (
         error instanceof PublicEventError ||
         error instanceof AvailabilityError ||
-        error instanceof BookingCreationError
+        error instanceof BookingCreationError ||
+        error instanceof GuestLifecycleError
       ) {
         throw new HttpException(
           error.message,
@@ -257,6 +272,246 @@ export class PublicBookingController {
             request,
             Date.now(),
             secret
+          );
+
+          return {
+            status: "success",
+            data,
+          };
+        },
+        {
+          isolationLevel: "ReadCommitted",
+          maxWait: 2000,
+          timeout: 10000,
+        }
+      )
+    );
+  }
+
+  private requireGuestLifecycleActivation(): void {
+    this.requireDevelopmentActivation();
+
+    if (
+      process.env.BOOKINGHQ_ENABLE_PUBLIC_BOOKING_DEV !== "true"
+    ) {
+      throw new NotFoundException("Not found");
+    }
+  }
+
+  private guestToken(authorization: unknown): string {
+    if (typeof authorization !== "string") {
+      throw new NotFoundException("Booking not found");
+    }
+
+    const match = /^Bearer ([a-f0-9]{64})$/
+      .exec(authorization);
+
+    if (!match) {
+      throw new NotFoundException("Booking not found");
+    }
+
+    return match[1];
+  }
+
+  private lifecycleBody(
+    body: unknown,
+    fields: string[]
+  ): Record<string, unknown> {
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      throw new BadRequestException(
+        "Invalid appointment request"
+      );
+    }
+
+    const input = body as Record<string, unknown>;
+    const keys = Object.keys(input);
+
+    if (
+      keys.length !== fields.length ||
+      keys.some(key => !fields.includes(key))
+    ) {
+      throw new BadRequestException(
+        "Invalid appointment request fields"
+      );
+    }
+
+    return input;
+  }
+
+  private lifecycleVersion(value: unknown): number {
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 1 ||
+      value >= 2147483647
+    ) {
+      throw new BadRequestException(
+        "Invalid appointment version"
+      );
+    }
+
+    return value;
+  }
+
+  @Get(":businessSlug/:eventSlug/bookings/:uid")
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  async guestDetails(
+    @Param("businessSlug") businessSlug: string,
+    @Param("eventSlug") eventSlug: string,
+    @Param("uid") uid: string,
+    @Headers("authorization") authorization: unknown
+  ) {
+    this.requireGuestLifecycleActivation();
+
+    const token = this.guestToken(authorization);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(
+        async tx => {
+          const booking = await authorizeGuestBooking(
+            tx,
+            businessSlug,
+            eventSlug,
+            uid,
+            token,
+            Date.now()
+          );
+
+          return {
+            status: "success",
+            data: guestBookingDetails(booking),
+          };
+        },
+        {
+          isolationLevel: "RepeatableRead",
+          maxWait: 2000,
+          timeout: 5000,
+        }
+      )
+    );
+  }
+
+  @Post(":businessSlug/:eventSlug/bookings/:uid/cancel")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  async guestCancel(
+    @Param("businessSlug") businessSlug: string,
+    @Param("eventSlug") eventSlug: string,
+    @Param("uid") uid: string,
+    @Headers("authorization") authorization: unknown,
+    @Body() body: unknown
+  ) {
+    this.requireGuestLifecycleActivation();
+
+    const token = this.guestToken(authorization);
+
+    const input = this.lifecycleBody(
+      body,
+      ["expectedVersion"]
+    );
+
+    const expectedVersion = this.lifecycleVersion(
+      input.expectedVersion
+    );
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(
+        async tx => {
+          await tx.$executeRaw`
+            SET LOCAL lock_timeout = '5s'
+          `;
+
+          await tx.$executeRaw`
+            SET LOCAL statement_timeout = '8s'
+          `;
+
+          const data = await cancelGuestBooking(
+            tx,
+            businessSlug,
+            eventSlug,
+            uid,
+            token,
+            expectedVersion,
+            Date.now()
+          );
+
+          return {
+            status: "success",
+            data,
+          };
+        },
+        {
+          isolationLevel: "ReadCommitted",
+          maxWait: 2000,
+          timeout: 10000,
+        }
+      )
+    );
+  }
+
+  @Post(":businessSlug/:eventSlug/bookings/:uid/reschedule")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  async guestReschedule(
+    @Param("businessSlug") businessSlug: string,
+    @Param("eventSlug") eventSlug: string,
+    @Param("uid") uid: string,
+    @Headers("authorization") authorization: unknown,
+    @Body() body: unknown
+  ) {
+    this.requireGuestLifecycleActivation();
+
+    const token = this.guestToken(authorization);
+
+    const input = this.lifecycleBody(
+      body,
+      ["start", "expectedVersion"]
+    );
+
+    const expectedVersion = this.lifecycleVersion(
+      input.expectedVersion
+    );
+
+    if (
+      typeof input.start !== "number" ||
+      !Number.isSafeInteger(input.start)
+    ) {
+      throw new BadRequestException(
+        "Invalid appointment time"
+      );
+    }
+
+    const request = {
+      start: input.start,
+      expectedVersion,
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(
+        async tx => {
+          await tx.$executeRaw`
+            SET LOCAL lock_timeout = '5s'
+          `;
+
+          await tx.$executeRaw`
+            SET LOCAL statement_timeout = '8s'
+          `;
+
+          const data = await rescheduleGuestBooking(
+            tx,
+            businessSlug,
+            eventSlug,
+            uid,
+            token,
+            request,
+            Date.now()
           );
 
           return {
