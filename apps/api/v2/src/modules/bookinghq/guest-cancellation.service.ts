@@ -1,3 +1,4 @@
+import { recordBookingActivity } from "./activity-recording.service";
 import {
   authorizeGuestBooking,
   guestBookingDetails,
@@ -180,6 +181,25 @@ export async function cancelGuestBooking(
       "Cancellation integrity failure"
     );
   }
+
+  await recordBookingActivity(tx, {
+    teamId: booking.teamId,
+    bookingId: booking.bookingId,
+    eventTypeId: booking.eventTypeId,
+    type: "cancelled",
+    actor: { kind: "customer" },
+    bookingVersion: cancelled.version,
+    previous: {
+      start: booking.start,
+      end: booking.end,
+      hostUserId: booking.hostUserId,
+    },
+    current: {
+      start: cancelled.start,
+      end: cancelled.end,
+      hostUserId: cancelled.hostUserId,
+    },
+  });
 
   return {
     ...guestBookingDetails(cancelled),

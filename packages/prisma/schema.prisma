@@ -938,6 +938,10 @@ model Booking {
   @@index([eventTypeId, status])
   @@index([userId, createdAt])
   bookingHQGuestCredential BookingHQGuestCredential?
+  bookingHQCustomerNotes String?
+  bookingHQActivities BookingHQActivity[]
+
+  @@unique([id, eventTypeId], map: "BookingHQ_Booking_id_eventTypeId_key")
 }
 
 model Tracking {
@@ -2924,6 +2928,9 @@ model BookingHQMembership {
 
   @@id([userId, teamId])
   @@index([teamId, active])
+  authoredActivities BookingHQActivity[] @relation("BookingHQActivityActor")
+  previousHostActivities BookingHQActivity[] @relation("BookingHQActivityPreviousHost")
+  currentHostActivities BookingHQActivity[] @relation("BookingHQActivityCurrentHost")
 }
 
 model BookingHQSchedule {
@@ -2975,6 +2982,7 @@ model BookingHQEventPolicy {
   @@unique([eventTypeId, teamId])
   @@index([teamId])
   publicEvent BookingHQPublicEvent?
+  activities BookingHQActivity[]
 }
 
 model BookingHQPriority {
@@ -3077,4 +3085,42 @@ model BookingHQGuestCredential {
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+}
+
+
+model BookingHQActivity {
+  id String @id @db.Uuid
+  teamId Int
+  bookingId Int
+  eventTypeId Int
+  eventTitle String
+  type String
+  occurredAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+
+  actorKind String
+  actorUserId Int?
+  bookingVersion Int
+
+  previousStart DateTime? @db.Timestamptz(3)
+  previousEnd DateTime? @db.Timestamptz(3)
+  previousHostUserId Int?
+
+  currentStart DateTime @db.Timestamptz(3)
+  currentEnd DateTime @db.Timestamptz(3)
+  currentHostUserId Int
+
+  booking Booking @relation(fields: [bookingId, eventTypeId], references: [id, eventTypeId], onDelete: Restrict, onUpdate: Restrict, map: "bookinghq_activity_booking_fkey")
+
+  policy BookingHQEventPolicy @relation(fields: [eventTypeId, teamId], references: [eventTypeId, teamId], onDelete: Restrict, onUpdate: Restrict, map: "bookinghq_activity_policy_fkey")
+
+  actor BookingHQMembership? @relation("BookingHQActivityActor", fields: [actorUserId, teamId], references: [userId, teamId], onDelete: Restrict, onUpdate: Restrict, map: "bookinghq_activity_actor_fkey")
+
+  previousHost BookingHQMembership? @relation("BookingHQActivityPreviousHost", fields: [previousHostUserId, teamId], references: [userId, teamId], onDelete: Restrict, onUpdate: Restrict, map: "bookinghq_activity_previous_host_fkey")
+
+  currentHost BookingHQMembership @relation("BookingHQActivityCurrentHost", fields: [currentHostUserId, teamId], references: [userId, teamId], onDelete: Restrict, onUpdate: Restrict, map: "bookinghq_activity_current_host_fkey")
+
+  @@unique([bookingId, bookingVersion], map: "bookinghq_activity_booking_version_unique")
+  @@index([teamId, occurredAt(sort: Desc), id(sort: Desc)], map: "bookinghq_activity_business_timeline_idx")
+  @@index([bookingId, occurredAt(sort: Desc), id(sort: Desc)], map: "bookinghq_activity_booking_timeline_idx")
+  @@index([teamId, type, occurredAt(sort: Desc), id(sort: Desc)], map: "bookinghq_activity_business_type_idx")
 }

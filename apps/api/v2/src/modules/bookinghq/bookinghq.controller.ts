@@ -1,4 +1,9 @@
-import { Post } from "@nestjs/common";
+import { Post, Query } from "@nestjs/common";
+import {
+  parseActivityFilters,
+  readBookingActivity,
+  readBookingDetail,
+} from "./activity-reading.service";
 
 import {
   BookingCreationError,
@@ -408,7 +413,8 @@ export class BookingHQController {
 
   private exactBody(
     body: unknown,
-    fields: string[]
+    fields: string[],
+    optionalFields: string[] = []
   ): Record<string, unknown> {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new BadRequestException("Invalid request");
@@ -418,8 +424,11 @@ export class BookingHQController {
     const keys = Object.keys(payload);
 
     if (
-      keys.length !== fields.length ||
-      keys.some(key => !fields.includes(key))
+      fields.some(key => !keys.includes(key)) ||
+      keys.some(key =>
+        !fields.includes(key) &&
+        !optionalFields.includes(key)
+      )
     ) {
       throw new BadRequestException("Invalid request fields");
     }
@@ -435,6 +444,87 @@ export class BookingHQController {
     }
 
     return key;
+  }
+
+  @Get("businesses/:id/activity")
+  @Header("Cache-Control", "private, no-store")
+  async activity(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Query() query: Record<string, unknown>
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+    const filters = parseActivityFilters(query);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const member = await access.requireMembership(
+          userId, teamId
+        );
+
+        const data = await readBookingActivity(
+          tx, member, filters
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "RepeatableRead",
+        maxWait: 2000,
+        timeout: 5000,
+      })
+    );
+  }
+
+  @Get("businesses/:id/bookings/:uid/detail")
+  @Header("Cache-Control", "private, no-store")
+  async bookingDetail(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("uid") uid: string,
+    @Query() query: Record<string, unknown>
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    if (
+      Object.keys(query).some(key =>
+        !["limit", "cursor"].includes(key)
+      )
+    ) {
+      throw new BadRequestException("Invalid history query");
+    }
+
+    const filters = parseActivityFilters({
+      ...query,
+      order: "desc",
+    });
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const member = await access.requireMembership(
+          userId, teamId
+        );
+
+        const data = await readBookingDetail(
+          tx, member, uid, filters
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "RepeatableRead",
+        maxWait: 2000,
+        timeout: 5000,
+      })
+    );
   }
 
   @Get("businesses/:id/bookings")
@@ -552,13 +642,15 @@ export class BookingHQController {
 
     const payload = this.exactBody(body, [
       "start", "name", "email", "timeZone",
-    ]);
+    ], ["notes"]);
 
     if (
       typeof payload.start !== "number" ||
       typeof payload.name !== "string" ||
       typeof payload.email !== "string" ||
-      typeof payload.timeZone !== "string"
+      typeof payload.timeZone !== "string" ||
+      (payload.notes !== undefined &&
+        typeof payload.notes !== "string")
     ) {
       throw new BadRequestException("Invalid booking request");
     }
@@ -570,6 +662,7 @@ export class BookingHQController {
       name: payload.name,
       email: payload.email,
       timeZone: payload.timeZone,
+      notes: payload.notes,
       requestKey: this.requestKey(request),
     };
 
@@ -621,7 +714,8 @@ export class BookingHQController {
         );
 
         const result = await createBookingInTransaction(
-          tx, input, Date.now()
+          tx, input, Date.now(), "development",
+          { kind: "staff", userId }
         );
 
         return {

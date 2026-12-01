@@ -1,3 +1,4 @@
+import { recordBookingActivity } from "./activity-recording.service";
 import { createHash, randomUUID } from "node:crypto";
 
 import { AccountAccessService } from "./account-access.service";
@@ -24,6 +25,7 @@ export interface ReassignmentResult {
 
 interface BookingRecord {
   id: number;
+  eventTypeId: number;
   uid: string;
   userId: number | null;
   start: number;
@@ -194,6 +196,7 @@ export async function reassignBookingInTransaction(
   >`
     SELECT
       b.id,
+      b."eventTypeId",
       b.uid,
       b."userId",
       b.status::text AS status,
@@ -445,6 +448,25 @@ export async function reassignBookingInTransaction(
       409, "Booking version conflict"
     );
   }
+
+  await recordBookingActivity(tx, {
+    teamId,
+    bookingId: booking.id,
+    eventTypeId: booking.eventTypeId,
+    type: "reassigned",
+    actor: { kind: "staff", userId: actorUserId },
+    bookingVersion: result.version,
+    previous: {
+      start: booking.start,
+      end: booking.end,
+      hostUserId: booking.userId,
+    },
+    current: {
+      start: result.start,
+      end: result.end,
+      hostUserId: result.hostUserId,
+    },
+  });
 
   // Keep the internal reason in the protected admin audit,
   // not in the customer-visible booking response.

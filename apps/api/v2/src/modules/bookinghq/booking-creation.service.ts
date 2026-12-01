@@ -1,3 +1,9 @@
+import { recordBookingActivity } from "./activity-recording.service";
+import {
+  normalizeCustomerNotes,
+  customerNotesFingerprint,
+} from "./customer-notes";
+import type { ActivityActor } from "./activity-recording.service";
 import { createHash, randomUUID } from "node:crypto";
 import { IANAZone } from "luxon";
 
@@ -27,6 +33,7 @@ export interface BookingCreationInput {
   name: string;
   email: string;
   timeZone: string;
+  notes?: string;
 }
 
 export interface BookingCreationResult {
@@ -81,7 +88,8 @@ export async function createBookingInTransaction(
   tx: BookingTransaction,
   input: BookingCreationInput,
   now: number,
-  mode: BookingCreationMode = "development"
+  mode: BookingCreationMode = "development",
+  activityActor?: ActivityActor
 ): Promise<BookingCreationResult> {
   if (
     mode !== "development" &&
@@ -135,6 +143,14 @@ export async function createBookingInTransaction(
     );
   }
 
+  let notes: string | null;
+
+  try {
+    notes = normalizeCustomerNotes(input.notes);
+  } catch {
+    throw new BookingCreationError(400, "Invalid customer notes");
+  }
+
   const name = input.name.trim();
   const email = input.email.toLowerCase();
 
@@ -153,6 +169,7 @@ export async function createBookingInTransaction(
     email,
     input.timeZone,
     ...(publicMode ? ["public-development-v1"] : []),
+    ...customerNotesFingerprint(notes),
   ]));
 
   // Conservative MVP serialization across all BookingHQ
@@ -302,6 +319,7 @@ export async function createBookingInTransaction(
       "iCalUID",
       "iCalSequence",
       "oneTimePassword",
+      "bookingHQCustomerNotes",
       metadata
     )
     SELECT
@@ -323,6 +341,7 @@ export async function createBookingInTransaction(
       ${iCalUID},
       0,
       ${password},
+      ${notes}::text,
       ${metadata}::jsonb
     FROM users u
     WHERE u.id = ${selection.hostUserId}
@@ -353,6 +372,22 @@ export async function createBookingInTransaction(
   if (attendees !== 1) {
     throw new Error("Attendee persistence failed");
   }
+
+  await recordBookingActivity(tx, {
+    teamId: input.teamId,
+    bookingId: inserted[0].id,
+    eventTypeId: input.eventTypeId,
+    type: "booked",
+    actor: publicMode
+      ? { kind: "customer" }
+      : activityActor ?? { kind: "system" },
+    bookingVersion: 1,
+    current: {
+      start: selection.start,
+      end: selection.end,
+      hostUserId: selection.hostUserId,
+    },
+  });
 
   return {
     uid,

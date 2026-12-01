@@ -25,6 +25,7 @@ export interface PublicBookingInput {
   email: string;
   timeZone: string;
   requestKey: string;
+  notes?: string;
 }
 
 interface CredentialRecord {
@@ -110,6 +111,7 @@ export async function createPublicBooking(
       email: input.email,
       timeZone: input.timeZone,
       requestKey: input.requestKey,
+      notes: input.notes,
     },
     now,
     "public-development"

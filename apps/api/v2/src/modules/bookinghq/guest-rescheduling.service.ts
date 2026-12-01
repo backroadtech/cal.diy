@@ -1,3 +1,4 @@
+import { recordBookingActivity } from "./activity-recording.service";
 import {
   authorizeGuestBooking,
   guestBookingDetails,
@@ -402,6 +403,25 @@ export async function rescheduleGuestBooking(
       "Rescheduling integrity failure"
     );
   }
+
+  await recordBookingActivity(tx, {
+    teamId: booking.teamId,
+    bookingId: booking.bookingId,
+    eventTypeId: booking.eventTypeId,
+    type: "rescheduled",
+    actor: { kind: "customer" },
+    bookingVersion: rescheduled.version,
+    previous: {
+      start: booking.start,
+      end: booking.end,
+      hostUserId: booking.hostUserId,
+    },
+    current: {
+      start: rescheduled.start,
+      end: rescheduled.end,
+      hostUserId: rescheduled.hostUserId,
+    },
+  });
 
   return {
     ...guestBookingDetails(rescheduled),

@@ -228,18 +228,21 @@ export class PublicBookingController {
 
     const input = body as Record<string, unknown>;
 
-    const allowed = [
+    const required = [
       "start",
       "name",
       "email",
       "timeZone",
     ];
 
+    const allowed = [...required, "notes"];
     const keys = Object.keys(input);
 
     if (
-      keys.length !== allowed.length ||
+      required.some(key => !keys.includes(key)) ||
       keys.some(key => !allowed.includes(key)) ||
+      (input.notes !== undefined &&
+        typeof input.notes !== "string") ||
       typeof input.start !== "number" ||
       !Number.isSafeInteger(input.start) ||
       typeof input.name !== "string" ||
@@ -259,6 +262,7 @@ export class PublicBookingController {
       name: input.name,
       email: input.email,
       timeZone: input.timeZone,
+      notes: input.notes,
       requestKey,
     };
 
