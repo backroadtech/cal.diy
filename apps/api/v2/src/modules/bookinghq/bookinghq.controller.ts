@@ -1,4 +1,17 @@
-import { Post, Query } from "@nestjs/common";
+import {
+  getStaffAvailability,
+  parseStaffAvailabilityQuery,
+} from "./staff-availability.service";
+import { Post, Query, HttpCode } from "@nestjs/common";
+import {
+  cancelStaffBooking,
+  rescheduleStaffBooking,
+  StaffLifecycleError,
+} from "./staff-lifecycle.service";
+import {
+  parseAppointmentFilters,
+  readAppointments,
+} from "./appointment-reading.service";
 import {
   parseActivityFilters,
   readBookingActivity,
@@ -103,6 +116,7 @@ export class BookingHQController {
         error instanceof DistributionMutationError ||
         error instanceof BookingCreationError ||
         error instanceof ReassignmentError ||
+        error instanceof StaffLifecycleError ||
         error instanceof AvailabilityError
       ) {
         throw new HttpException(error.message, error.status);
@@ -527,6 +541,40 @@ export class BookingHQController {
     );
   }
 
+  @Get("businesses/:id/appointments")
+  @Header("Cache-Control", "private, no-store")
+  async operationalAppointments(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Query() query: Record<string, unknown>
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+    const filters = parseAppointmentFilters(query);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        const access = new AccountAccessService(
+          new PrismaAccountAccessRepository(tx)
+        );
+
+        const member = await access.requireMembership(
+          userId, teamId
+        );
+
+        const data = await readAppointments(
+          tx, member, filters, Date.now()
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "RepeatableRead",
+        maxWait: 2000,
+        timeout: 5000,
+      })
+    );
+  }
+
   @Get("businesses/:id/bookings")
   @Header("Cache-Control", "no-store")
   async listBookings(
@@ -722,6 +770,177 @@ export class BookingHQController {
           status: "success",
           data: result,
         };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 5000,
+        timeout: 20000,
+      })
+    );
+  }
+
+  @Get("businesses/:id/bookings/:uid/availability")
+  @Header("Cache-Control", "private, no-store")
+  async staffReschedulingAvailability(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("uid") uid: string,
+    @Query() query: Record<string, unknown>
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '2s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '5s'
+        `;
+
+        const input = parseStaffAvailabilityQuery(query);
+
+        const data = await getStaffAvailability(
+          tx,
+          userId,
+          teamId,
+          uid,
+          input,
+          Date.now()
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 2000,
+        timeout: 10000,
+      })
+    );
+  }
+
+  @Post("businesses/:id/bookings/:uid/reschedule")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async rescheduleDevelopmentBooking(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("uid") uid: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    const payload = this.exactBody(
+      body,
+      ["expectedVersion", "start"],
+      ["reason"]
+    );
+
+    if (
+      typeof payload.expectedVersion !== "number" ||
+      typeof payload.start !== "number" ||
+      (
+        payload.reason !== undefined &&
+        typeof payload.reason !== "string"
+      )
+    ) {
+      throw new BadRequestException(
+        "Invalid rescheduling request"
+      );
+    }
+
+    const input = {
+      expectedVersion: payload.expectedVersion,
+      start: payload.start,
+      reason: payload.reason,
+      idempotencyKey: this.requestKey(request),
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '5s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '10s'
+        `;
+
+        const data = await rescheduleStaffBooking(
+          tx,
+          userId,
+          teamId,
+          uid,
+          input,
+          Date.now()
+        );
+
+        return { status: "success", data };
+      }, {
+        isolationLevel: "ReadCommitted",
+        maxWait: 5000,
+        timeout: 20000,
+      })
+    );
+  }
+
+  @Post("businesses/:id/bookings/:uid/cancel")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async cancelDevelopmentBooking(
+    @Req() request: BookingHQRequest,
+    @Param("id") rawId: string,
+    @Param("uid") uid: string,
+    @Body() body: unknown
+  ) {
+    const userId = this.identity(request);
+    const teamId = this.businessId(rawId);
+
+    const payload = this.exactBody(
+      body,
+      ["expectedVersion"],
+      ["reason"]
+    );
+
+    if (
+      typeof payload.expectedVersion !== "number" ||
+      (
+        payload.reason !== undefined &&
+        typeof payload.reason !== "string"
+      )
+    ) {
+      throw new BadRequestException(
+        "Invalid cancellation request"
+      );
+    }
+
+    const input = {
+      expectedVersion: payload.expectedVersion,
+      reason: payload.reason,
+      idempotencyKey: this.requestKey(request),
+    };
+
+    return this.protect(() =>
+      this.database.prisma.$transaction(async tx => {
+        await tx.$executeRaw`
+          SET LOCAL lock_timeout = '5s'
+        `;
+
+        await tx.$executeRaw`
+          SET LOCAL statement_timeout = '10s'
+        `;
+
+        const data = await cancelStaffBooking(
+          tx,
+          userId,
+          teamId,
+          uid,
+          input,
+          Date.now()
+        );
+
+        return { status: "success", data };
       }, {
         isolationLevel: "ReadCommitted",
         maxWait: 5000,

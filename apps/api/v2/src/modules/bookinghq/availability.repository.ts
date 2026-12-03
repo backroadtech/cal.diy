@@ -85,7 +85,8 @@ export async function loadAvailabilitySnapshot(
   start: number,
   now: number,
   lastStart: number = start,
-  excludeBookingId?: number
+  excludeBookingId?: number,
+  assignedHostId?: number
 ) {
   if (
     excludeBookingId !== undefined &&
@@ -98,6 +99,15 @@ export async function loadAvailabilitySnapshot(
     throw new AvailabilityError(
       400,
       "Invalid appointment exclusion"
+    );
+  }
+
+  if (
+    assignedHostId !== undefined &&
+    !validId(assignedHostId)
+  ) {
+    throw new AvailabilityError(
+      400, "Invalid assigned representative"
     );
   }
 
@@ -213,10 +223,22 @@ export async function loadAvailabilitySnapshot(
     ORDER BY m."userId"
   `;
 
+  if (
+    assignedHostId !== undefined &&
+    configuration.accountMode === "SOLO" &&
+    assignedHostId !== configuration.accountHostId
+  ) {
+    throw new AvailabilityError(
+      404, "Assigned representative not found"
+    );
+  }
+
   const selectedIds = new Set(
-    configuration.mode === "SOLO"
-      ? [configuration.accountHostId]
-      : priorityUserIds
+    assignedHostId !== undefined
+      ? [assignedHostId]
+      : configuration.mode === "SOLO"
+        ? [configuration.accountHostId]
+        : priorityUserIds
   );
 
   const candidates: CandidateHost[] = schedules
